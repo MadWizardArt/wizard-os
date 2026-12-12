@@ -81,7 +81,7 @@ export type Goal = {
 export type SalesData = {
   campaigns: Campaign[];
   paintings: Painting[];
-  projects: { id: string; title: string; valueCents: number | null }[];
+  projects: { id: string; title: string; valueCents: number | null; status?: string }[];
   transactions: {
     id: string;
     artworkSaleId?: string | null;

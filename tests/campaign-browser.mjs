@@ -38,6 +38,7 @@ try {
   await page
     .getByRole("heading", { name: "End-of-September Studio Sale", exact: true })
     .click();
+  await page.getByText("Additional campaign records · tasks, production, promotion & ledger").click();
   await page.getByRole("tab", { name: "Tasks", exact: true }).click();
   await page
     .getByRole("button", { name: /Persistence acceptance task/ })
@@ -53,6 +54,7 @@ try {
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   await page.reload();
+  await page.getByText("Additional campaign records · tasks, production, promotion & ledger").click();
   await page.getByRole("tab", { name: "Tasks", exact: true }).click();
   await page
     .getByRole("button", { name: /Reload verified preparation/ })
@@ -112,6 +114,7 @@ try {
   await page.goto(
     `http://127.0.0.1:3000/campaigns?campaign=${encodeURIComponent(studioCampaign.id)}`,
   );
+  await page.getByText("Additional campaign records · tasks, production, promotion & ledger").click();
   await page.getByRole("tab", { name: "Tasks", exact: true }).click();
   await page
     .getByRole("button", { name: /Reload verified preparation/ })

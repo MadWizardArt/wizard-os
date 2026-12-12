@@ -6,7 +6,6 @@ import {
   taskCategories,
   easternDate,
   overdue,
-  weekRange,
   addDays,
 } from "../../lib/campaign-rules";
 import type {
@@ -110,12 +109,6 @@ export function CampaignDashboard() {
   if (!data)
     return <section className="panel sales">Loading painting sales…</section>;
   const g = data.goal,
-    w = weekRange(),
-    tasks = data.campaigns
-      .flatMap((c) => c.tasks.map((t) => ({ ...t, campaign: c })))
-      .filter(
-        (t) => !t.completed && t.dueDate >= w.start && t.dueDate <= w.end,
-      ),
     active = data.campaigns.filter(
       (c) => !["Draft", "Closed"].includes(c.status),
     );
@@ -152,16 +145,7 @@ export function CampaignDashboard() {
             <p>No active campaigns. Draft campaigns are in Campaigns.</p>
           )}
         </div>
-        <div>
-          <strong>This week · Eastern time</strong>
-          {tasks.map((t) => (
-            <p key={t.id} className={overdue(t) ? "salesOverdue" : ""}>
-              <a href={campaignUrl(t.campaignId)}>{t.title}</a> · {t.dueDate}
-              {overdue(t) ? " · Overdue" : ""}
-            </p>
-          ))}
-          {!tasks.length && <p>No incomplete tasks due this week.</p>}
-        </div>
+        <div><strong>Studio activity</strong><p><a href="/calendar">Open calendar for existing tasks and dates →</a></p></div>
       </div>
       <div className="salesBar">
         <a className="primary" href="/campaigns?new=campaign">
@@ -209,7 +193,7 @@ export default function Campaigns({
 }) {
   const { data, error, refresh } = useSales();
   const [selected, setSelected] = useState("");
-  const [tab, setTab] = useState("Overview");
+  const [tab, setTab] = useState("Tasks");
   const [calendarView, setCalendarView] = useState("Month");
   const [month, setMonth] = useState(easternDate().slice(0, 7));
   const [editor, setEditor] = useState<Editor | null>(null);
@@ -335,7 +319,7 @@ export default function Campaigns({
         selectField("status", "Status", campaignStatuses),
         textField("startDate", "Sale starts", "date", true),
         textField("endDate", "Sale ends (inclusive)", "date", true),
-        textField("targetCents", "Proposed revenue target ($)", "number", true),
+        textField("targetCents", "Revenue goal ($)", "number", true),
         textField("notes", "Notes", "textarea"),
       ],
     });
@@ -534,7 +518,7 @@ export default function Campaigns({
           label: "Existing artwork record",
           required: true,
           options:
-            data?.projects.map((p) => ({ value: p.id, label: p.title })) ?? [],
+            data?.projects.filter(p => p.id === projectId || data.paintings.some(a => a.projectId === p.id && a.availability === "Available") || (p.status === "COMPLETE" && !data.paintings.some(a => a.projectId === p.id))).map((p) => ({ value: p.id, label: p.title })) ?? [],
         },
         textField(
           "salePriceCents",
@@ -758,64 +742,26 @@ export default function Campaigns({
                     Record Sale
                   </a>
                 </section>
-                <div className="salesGrid">
-                  {data.campaigns.map((c) => {
-                    const next = c.tasks
-                      .filter((t) => !t.completed)
-                      .sort((a, b) =>
-                        (a.dueDate + (a.dueTime ?? "23:59")).localeCompare(
-                          b.dueDate + (b.dueTime ?? "23:59"),
-                        ),
-                      )[0];
-                    return (
-                      <a
-                        className="panel salesCard"
-                        href={campaignUrl(c.id)}
-                        key={c.id}
-                      >
-                        <div className="salesBar">
-                          <span className={`salesStatus ${c.status}`}>
-                            {c.status}
-                          </span>
-                          <span>
-                            {displayDate(c.startDate)} –{" "}
-                            {displayDate(c.endDate)}
-                          </span>
-                        </div>
+                {["Active seasons", "Drafts & past seasons"].map((group, index) => {
+                  const campaigns = data.campaigns.filter(c => index === 0
+                    ? !["Draft", "Closed"].includes(c.status)
+                    : ["Draft", "Closed"].includes(c.status));
+                  return <section key={group}>
+                    <h3>{group}</h3>
+                    <div className="salesGrid">
+                      {campaigns.map(c => <a className="panel salesCard" href={campaignUrl(c.id)} key={c.id}>
+                        <div className="salesBar"><span className={`salesStatus ${c.status}`}>{c.status}</span>
+                          <span>{displayDate(c.startDate)} – {displayDate(c.endDate)}</span></div>
                         <h3>{c.title}</h3>
-                        <div className="salesThumbnails">
-                          {c.artwork.slice(0, 4).map((a) => (
-                            <Thumb key={a.projectId} painting={a.painting} />
-                          ))}
-                          {!c.artwork.length && (
-                            <span>No artwork linked yet</span>
-                          )}
-                        </div>
-                        <div className="salesSplit">
-                          <p>
-                            Proposed target
-                            <strong>{money(c.targetCents)}</strong>
-                          </p>
-                          <p>
-                            Sales booked
-                            <strong>{money(c.bookedCents)}</strong>
-                          </p>
-                        </div>
-                        <p>Cash received: {money(c.receivedCents)}</p>
-                        <p
-                          className={
-                            next && overdue(next) ? "salesOverdue" : ""
-                          }
-                        >
-                          Next deadline:{" "}
-                          {next
-                            ? `${next.title} · ${next.dueDate}${next.dueTime ? " " + next.dueTime + " ET" : ""}`
-                            : "No incomplete tasks"}
-                        </p>
-                      </a>
-                    );
-                  })}
-                </div>
+                        <div className="salesThumbnails">{c.artwork.slice(0, 4).map(a => <Thumb key={a.projectId} painting={a.painting}/>)}</div>
+                        <strong>{money(c.receivedCents)} / {money(c.targetCents)} received</strong>
+                        <progress aria-label="Revenue goal progress" max={c.targetCents || 1} value={Math.max(0, c.receivedCents)}/>
+                        <p>{money(c.bookedCents)} booked · {c.artwork.length} artworks linked</p>
+                      </a>)}
+                      {!campaigns.length && <p>No {group.toLowerCase()}.</p>}
+                    </div>
+                  </section>;
+                })}
                 {!data.campaigns.length && (
                   <p>No campaigns yet. Create one when there is something real to track.</p>
                 )}
@@ -824,60 +770,40 @@ export default function Campaigns({
             {mode === "campaigns" && c && (
               <>
                 <a href="/campaigns">← All campaigns</a>
-                <div className="salesTabs" role="tablist">
-                  {["Overview", "Tasks", "Artwork", "Content", "Results"].map(
-                    (t) => (
-                      <button
-                        key={t}
-                        role="tab"
-                        aria-selected={tab === t}
-                        onClick={() => setTab(t)}
-                      >
-                        {t}
-                      </button>
-                    ),
-                  )}
-                </div>
-                {tab === "Overview" && (
-                  <section className="panel">
+                <section className="panel">
+                  <div className="salesBar">
+                    <div><p className="eyebrow">{c.status} · {displayDate(c.startDate)} – {displayDate(c.endDate)}</p>
+                      <h3>{money(c.receivedCents)} / {money(c.targetCents)} received</h3></div>
+                    <button onClick={() => campaignForm(c)}>Edit campaign</button>
+                  </div>
+                  <progress aria-label="Revenue goal progress" max={c.targetCents || 1} value={Math.max(0, c.receivedCents)}/>
+                  <p>{money(Math.max(0, c.targetCents - c.receivedCents))} remaining · {money(c.bookedCents)} booked</p>
+                  <div className="salesSplit">
+                    <p>Artworks sold in season<strong>{new Set(data.paintings.flatMap(p => (p.sales ?? []).filter(s => s.status === "Active" && s.campaignId === c.id).map(s => s.projectId))).size}</strong></p>
+                    <p>Available in collection<strong>{c.artwork.filter(a => a.painting.availability === "Available").length}</strong></p>
+                  </div>
+                  {c.notes && <p className="salesPre">{c.notes}</p>}
+                  <div className="salesBar"><a className="primary" href="/inventory">Record Sale</a><a href="/calendar">Calendar →</a></div>
+                </section>
+                <h3>Featured collection</h3>
+                <div className="salesBar"><button onClick={() => linkForm()}>Link existing artwork</button><a href="/inventory">Manage inventory →</a></div>
+                <div className="salesGrid">
+                  {c.artwork.map(a => <article key={a.projectId} className="panel">
+                    <Thumb painting={a.painting}/><h3>{a.painting.project.title}</h3>
+                    <p>{a.painting.availability} · {money(a.salePriceCents ?? a.painting.regularPriceCents)}</p>
                     <div className="salesBar">
-                      <h3>
-                        {c.status} · {displayDate(c.startDate)} –{" "}
-                        {displayDate(c.endDate)}
-                      </h3>
-                      <button onClick={() => campaignForm(c)}>
-                        Edit campaign
-                      </button>
+                      <button onClick={() => linkForm(a.projectId, a.salePriceCents)}>Sale price</button>
+                      <button disabled={busy} onClick={() => mutate({action:"unlinkPainting",campaignId:c.id,projectId:a.projectId})}>Unlink</button>
                     </div>
-                    <div className="salesSplit">
-                      <p>
-                        Proposed target<strong>{money(c.targetCents)}</strong>
-                      </p>
-                      <p>
-                        Sales booked<strong>{money(c.bookedCents)}</strong>
-                      </p>
-                    </div>
-                    <p>Cash received: {money(c.receivedCents)}</p>
-                    <p className="salesPre">
-                      {c.notes ||
-                        "Add campaign notes when your detailed plan is ready."}
-                    </p>
-                    {c.project && (
-                      <p>
-                        Linked work order:{" "}
-                        <a href={`/?project=${c.project.id}`}>
-                          {c.project.title}
-                        </a>
-                      </p>
-                    )}
-                    <h3>Upcoming work</h3>
-                    {c.tasks
-                      .filter((t) => !t.completed)
-                      .slice(0, 5)
-                      .map(taskRow)}
-                    <a href="/calendar">Open calendar →</a>
-                  </section>
-                )}
+                  </article>)}
+                  {!c.artwork.length && <p>Link completed artwork to build this collection.</p>}
+                </div>
+                <details className="panel">
+                  <summary>Additional campaign records · tasks, production, promotion & ledger</summary>
+                  {c.project && <p>Linked work order: <a href={`/?project=${c.project.id}`}>{c.project.title}</a></p>}
+                  <div className="salesTabs" role="tablist">
+                    {["Tasks", "Artwork", "Content", "Results"].map(t => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t}</button>)}
+                  </div>
                 {tab === "Tasks" && (
                   <section className="panel">
                     <div className="salesBar">
@@ -1092,6 +1018,7 @@ export default function Campaigns({
                       ))}
                   </section>
                 )}
+                </details>
               </>
             )}
             {mode === "inventory" && (
