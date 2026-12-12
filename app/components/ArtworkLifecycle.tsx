@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { suggestArtworkCampaign } from "../../lib/campaign-quick";
 import { artworkPhase } from "../../lib/artwork-lifecycle";
 import {
   activeCampaignStatuses,
@@ -31,110 +32,25 @@ const choices = (name: string, label: string, values: string[]): Field => ({
 });
 const dollars = (v: number | null | undefined) => (v == null ? "" : v / 100);
 const phases = ["Works in Progress", "Available Inventory", "Sold Archive"];
-export default function ArtworkLifecycle({
-  data,
-  open,
-  mutate,
-  editPainting,
-  busy,
-}: {
-  data: SalesData;
-  open: (e: Editor) => void;
-  mutate: (p: Record<string, unknown>, close?: boolean) => Promise<boolean>;
-  editPainting: (p: Painting) => void;
-  busy: boolean;
-}) {
-  const [phase, setPhase] = useState("Available Inventory"),
-    [query, setQuery] = useState("");
-  const paintings: Painting[] = [
-    ...data.paintings,
-    ...data.projects
-      .filter((p) => !data.paintings.some((a) => a.projectId === p.id))
-      .map((p) => ({
-        projectId: p.id,
-        project: p,
-        thumbnail: "",
-        dimensions: "",
-        medium: "",
-        framing: "",
-        regularPriceCents: p.valueCents,
-        availability: "Not ready",
-        batchId: null,
-      })),
-  ];
-  useEffect(() => {
-    const id = new URLSearchParams(location.search).get("project");
-    if (id) {
-      const p = paintings.find((p) => p.projectId === id);
-      if (p) {
-        setPhase(artworkPhase(p.availability));
-        setQuery(p.project.title);
-      }
-    }
-  }, []);
-  function correction(p: Painting) {
-    open({
-      title: "Correct artwork status / record return",
-      action: "status",
-      values: {
-        projectId: p.projectId,
-        availability: p.availability,
-        reason: "",
-        saleDisposition: "Returned",
-      },
-      fields: [
-        choices("availability", "Artwork status", [
-          "Not ready",
-          "Available",
-          "Reserved",
-          "Sold",
-        ]),
-        f("reason", "Reason (saved in history)", "textarea", true),
-        ...(p.availability === "Sold"
-          ? [
-              choices(
-                "saleDisposition",
-                "If leaving Sold, keep the prior sale as",
-                ["Returned", "Voided"],
-              ),
-            ]
-          : []),
-      ],
-    });
-  }
-  function costs(p: Painting) {
-    open({
-      title: "Production costs",
-      action: "costs",
-      values: {
-        projectId: p.projectId,
-        materialsCostCents: dollars(p.materialsCostCents),
-        framingCostCents: dollars(p.framingCostCents),
-      },
-      fields: [
-        f(
-          "materialsCostCents",
-          "Materials cost ($) · blank = unknown",
-          "number",
-        ),
-        f("framingCostCents", "Framing cost ($) · blank = unknown", "number"),
-      ],
-    });
-  }
-  function saleForm(p: Painting, s?: ArtworkSale) {
+export function artworkSaleEditor(data: SalesData, p: Painting, s?: ArtworkSale, preferredCampaignId?: string): Editor {
     const selectableCampaigns = data.campaigns.filter(
       (campaign) =>
         activeCampaignStatuses.includes(
           campaign.status as (typeof activeCampaignStatuses)[number],
         ) || campaign.artwork.some((artwork) => artwork.projectId === p.projectId),
     );
+    const suggested = preferredCampaignId
+      ? data.campaigns.find(c => c.id === preferredCampaignId)
+      : suggestArtworkCampaign(data.campaigns,p.projectId,easternDate());
+    const campaignPrice = suggested?.artwork.find(a => a.projectId === p.projectId)?.salePriceCents;
+    const suggestedPrice = campaignPrice ?? p.regularPriceCents;
     const values = s
       ? { ...s, projectId: p.projectId }
       : {
           projectId: p.projectId,
           saleDate: easternDate(),
-          salePriceCents: null,
-          discountCents: 0,
+          salePriceCents: suggestedPrice,
+          discountCents: suggestedPrice != null && p.regularPriceCents != null ? Math.max(0,p.regularPriceCents-suggestedPrice) : 0,
           salesTaxCents: 0,
           shippingIncomeCents: 0,
           sellingFeesCents: null,
@@ -150,15 +66,16 @@ export default function ArtworkLifecycle({
           receivedDate: easternDate(),
           source: "Artwork sale",
           existingTransactionId: "",
-          campaignId: "",
+          campaignId: suggested?.id ?? "",
         };
     const v: Record<string, unknown> = { ...values };
     for (const key of Object.keys(v))
       if (key.endsWith("Cents"))
         v[key] = dollars(v[key] as number | null | undefined);
-    open({
+    return {
       title: s ? "Edit sale terms and fulfillment" : "Record Sale",
       action: s ? "editSale" : "sale",
+      autoCampaign: !s && !preferredCampaignId,
       values: v,
       fields: [
         f("saleDate", "Sale date", "date", true),
@@ -266,8 +183,100 @@ export default function ArtworkLifecycle({
           : []),
         f("notes", "Sale notes", "textarea"),
       ],
+    };
+}
+
+export default function ArtworkLifecycle({
+  data,
+  open,
+  mutate,
+  editPainting,
+  busy,
+}: {
+  data: SalesData;
+  open: (e: Editor) => void;
+  mutate: (p: Record<string, unknown>, close?: boolean) => Promise<boolean>;
+  editPainting: (p: Painting) => void;
+  busy: boolean;
+}) {
+  const [phase, setPhase] = useState("Available Inventory"),
+    [query, setQuery] = useState("");
+  const paintings: Painting[] = [
+    ...data.paintings,
+    ...data.projects
+      .filter((p) => !data.paintings.some((a) => a.projectId === p.id))
+      .map((p) => ({
+        projectId: p.id,
+        project: p,
+        thumbnail: "",
+        dimensions: "",
+        medium: "",
+        framing: "",
+        regularPriceCents: p.valueCents,
+        availability: "Not ready",
+        batchId: null,
+      })),
+  ];
+  useEffect(() => {
+    const id = new URLSearchParams(location.search).get("project");
+    if (id) {
+      const p = paintings.find((p) => p.projectId === id);
+      if (p) {
+        setPhase(artworkPhase(p.availability));
+        setQuery(p.project.title);
+      }
+    }
+  }, []);
+  function correction(p: Painting) {
+    open({
+      title: "Correct artwork status / record return",
+      action: "status",
+      values: {
+        projectId: p.projectId,
+        availability: p.availability,
+        reason: "",
+        saleDisposition: "Returned",
+      },
+      fields: [
+        choices("availability", "Artwork status", [
+          "Not ready",
+          "Available",
+          "Reserved",
+          "Sold",
+        ]),
+        f("reason", "Reason (saved in history)", "textarea", true),
+        ...(p.availability === "Sold"
+          ? [
+              choices(
+                "saleDisposition",
+                "If leaving Sold, keep the prior sale as",
+                ["Returned", "Voided"],
+              ),
+            ]
+          : []),
+      ],
     });
   }
+  function costs(p: Painting) {
+    open({
+      title: "Production costs",
+      action: "costs",
+      values: {
+        projectId: p.projectId,
+        materialsCostCents: dollars(p.materialsCostCents),
+        framingCostCents: dollars(p.framingCostCents),
+      },
+      fields: [
+        f(
+          "materialsCostCents",
+          "Materials cost ($) · blank = unknown",
+          "number",
+        ),
+        f("framingCostCents", "Framing cost ($) · blank = unknown", "number"),
+      ],
+    });
+  }
+  function saleForm(p: Painting, s?: ArtworkSale) { open(artworkSaleEditor(data,p,s)); }
   function payment(p: Painting, s: ArtworkSale) {
     open({
       title: "Record received payment / refund",

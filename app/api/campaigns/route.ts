@@ -1,3 +1,5 @@
+import { discountedPrice } from "../../../lib/campaign-quick";
+import type { Prisma } from "../../generated/prisma/client";
 import { saleSummary } from "../../../lib/artwork-lifecycle";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "../../../lib/prisma";
@@ -164,6 +166,27 @@ export async function GET() {
   }
 }
 
+async function bulkCollection(tx: Prisma.TransactionClient, campaignId: string, rawIds: unknown, rawDiscount: unknown, reprice = false) {
+  if (!Array.isArray(rawIds) || rawIds.length > 500 || rawIds.some(id => typeof id !== "string" || !id.trim())) throw Error("Choose up to 500 completed artworks.");
+  const ids = [...new Set(rawIds as string[])];
+  const discount = rawDiscount == null || rawDiscount === "" ? null : Number(rawDiscount);
+  if (discount !== null && (!Number.isFinite(discount) || discount < 0 || discount > 100)) throw Error("Discount must be between 0 and 100 percent.");
+  await tx.campaign.findUniqueOrThrow({where:{id:campaignId}});
+  if (!ids.length) return {count:0};
+  const paintings = await tx.painting.findMany({where:{projectId:{in:ids},availability:"Available",project:{archivedAt:null,type:"ARTWORK"}}});
+  if (paintings.length !== ids.length) throw Error("An artwork is no longer available. Refresh and try again.");
+  if (reprice) {
+    if (discount === null) throw Error("Enter a collection discount.");
+    for (const painting of paintings) {
+      await tx.campaignPainting.update({where:{campaignId_projectId:{campaignId,projectId:painting.projectId}},
+        data:{salePriceCents:discount === 0 ? null : discountedPrice(painting.regularPriceCents,discount)}});
+    }
+  } else {
+    await tx.campaignPainting.createMany({data:paintings.map(p=>({campaignId,projectId:p.projectId,salePriceCents:discount && discount > 0 ? discountedPrice(p.regularPriceCents,discount) : null})),skipDuplicates:true});
+  }
+  return {count:ids.length};
+}
+
 export async function POST(request: NextRequest) {
   try {
     const b = await request.json();
@@ -177,9 +200,15 @@ export async function POST(request: NextRequest) {
           targetCents: cents(b.targetCents),
           notes: typeof b.notes === "string" ? b.notes : "",
         };
-        result = b.id
-          ? await prisma.campaign.update({ where: { id: b.id }, data })
-          : await prisma.campaign.create({ data });
+        result = await prisma.$transaction(async tx => {
+          const campaign = b.id ? await tx.campaign.update({where:{id:b.id},data}) : await tx.campaign.create({data});
+          if (b.projectIds !== undefined) await bulkCollection(tx,campaign.id,b.projectIds,b.discountPercent);
+          return campaign;
+        }, {isolationLevel:"Serializable"});
+        break;
+      }
+      case "bulkCollection": {
+        result = await prisma.$transaction(tx => bulkCollection(tx,required(b.campaignId,"Campaign"),b.projectIds,b.discountPercent,b.reprice === true),{isolationLevel:"Serializable"});
         break;
       }
       case "task": {
@@ -297,6 +326,10 @@ export async function POST(request: NextRequest) {
             create: { projectId, ...data },
           });
           await syncCompletedArtworkProject(tx, projectId, painting.availability);
+          if (!b.projectId && b.campaignId) {
+            if (painting.availability !== "Available") throw Error("Complete the painting before adding it to a campaign.");
+            await tx.campaignPainting.create({data:{campaignId:required(b.campaignId,"Campaign"),projectId}});
+          }
           return painting;
         });
         break;
