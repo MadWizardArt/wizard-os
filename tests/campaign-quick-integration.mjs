@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import {createArtistSession,withArtist} from "./artist-session.mjs";
+const base="http://127.0.0.1:3000";
+const cookie=await createArtistSession(base);
+async function state(){const r=await fetch(base+"/api/campaigns",withArtist(base,cookie));assert.ok(r.ok);return r.json();}
+async function save(body,status=200){
+ const r=await fetch(base+"/api/campaigns",withArtist(base,cookie,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}));
+ assert.equal(r.status,status,await r.clone().text());return (await r.json()).result;
+}
+const input={action:"painting",availability:"Available",regularPriceCents:20000,medium:"Acrylic",framing:"Framed",dimensions:"8x10"};
+const a=await save({...input,title:"Quick flow first"});
+const b=await save({...input,title:"Quick flow second"});
+const wip=await save({...input,title:"Quick flow WIP",availability:"Not ready"});
+const opts={action:"campaign",status:"Live",startDate:"2026-12-01",endDate:"2026-12-31",targetCents:50000};
+await save({...opts,title:"Invalid atomic campaign",projectIds:[a.projectId,wip.projectId],discountPercent:15},400);
+assert.ok(!(await state()).campaigns.some(c=>c.title==="Invalid atomic campaign"));
+const c=await save({...opts,title:"Quick flow campaign",projectIds:[a.projectId,b.projectId],discountPercent:15});
+const collection=()=>state().then(s=>s.campaigns.find(x=>x.id===c.id));
+assert.equal((await collection()).artwork.length,2);
+assert.ok((await collection()).artwork.every(a=>a.salePriceCents===17000&&a.painting.regularPriceCents===20000));
+await save({action:"bulkCollection",campaignId:c.id,projectIds:[a.projectId],discountPercent:99});
+assert.equal((await collection()).artwork.find(x=>x.projectId===a.projectId).salePriceCents,17000);
+await save({action:"bulkCollection",campaignId:c.id,projectIds:[a.projectId],discountPercent:25,reprice:true});
+assert.equal((await collection()).artwork.find(x=>x.projectId===a.projectId).salePriceCents,15000);
+await save({action:"bulkCollection",campaignId:c.id,projectIds:[a.projectId],discountPercent:0,reprice:true});
+assert.equal((await collection()).artwork.find(x=>x.projectId===a.projectId).salePriceCents,null);
+const direct=await save({...input,title:"Quick flow direct painting",campaignId:c.id});
+assert.ok((await collection()).artwork.some(x=>x.projectId===direct.projectId));
+await save({...input,title:"Quick flow invalid direct",campaignId:c.id,availability:"Not ready"},400);
+assert.ok(!(await state()).paintings.some(p=>p.project.title==="Quick flow invalid direct"));
+console.log("PASS: atomic campaign creation and collection, duplicate linking, selected discount/reset, unchanged base prices, direct painting link, and rollback.");
+
+import {chromium} from "@playwright/test";
+import {unlockBrowser} from "./artist-session.mjs";
+const browser=await chromium.launch({headless:true});
+try {
+ const page=await browser.newPage({viewport:{width:1280,height:900}});
+ await unlockBrowser(page,base);
+ await page.goto(base+"/campaigns");
+ await page.getByRole("button",{name:"New Campaign",exact:true}).click();
+ await page.getByLabel("Campaign title",{exact:true}).fill("Quick browser campaign");
+ await page.getByLabel("Revenue goal ($)",{exact:true}).fill("500");
+ await page.getByLabel("Search available artwork").fill("Quick flow first");
+ await page.getByRole("button",{name:"Select all shown"}).click();
+ await page.getByLabel("Collection discount (%)").fill("10");
+ await page.getByRole("button",{name:"Save",exact:true}).click();
+ await page.getByRole("heading",{name:"Quick browser campaign",exact:true}).waitFor();
+ await page.getByRole("heading",{name:"Quick flow first",exact:true}).waitFor();
+ await page.getByRole("button",{name:"New painting",exact:true}).click();
+ await page.getByLabel("Artwork title",{exact:true}).fill("Quick repeat painting one");
+ await page.getByLabel("Medium",{exact:true}).fill("Acrylic");
+ await page.getByLabel("Regular price ($)",{exact:true}).fill("123");
+ await page.getByRole("button",{name:"Save & add another",exact:true}).click();
+ await page.getByLabel("Artwork title",{exact:true}).waitFor();
+ await page.waitForFunction(()=>document.querySelector('[role="dialog"] input[type="text"]')?.value==="");
+ assert.equal(await page.getByLabel("Medium",{exact:true}).inputValue(),"Acrylic");
+ assert.equal(await page.getByLabel("Regular price ($)",{exact:true}).inputValue(),"123");
+ await page.getByLabel("Artwork title",{exact:true}).fill("Quick repeat painting two");
+ await page.getByRole("button",{name:"Save",exact:true}).click();
+ await page.getByRole("dialog").waitFor({state:"hidden"});
+ const snapshot=await state();
+ const campaign=snapshot.campaigns.find(c=>c.title==="Quick browser campaign");
+ assert.equal(campaign.artwork.length,3);
+ const repeat=snapshot.paintings.find(p=>p.project.title==="Quick repeat painting two");
+ await page.goto(base+"/inventory?project="+encodeURIComponent(repeat.projectId));
+ const card=page.getByRole("article").filter({has:page.getByRole("heading",{name:"Quick repeat painting two",exact:true})});
+ await card.getByRole("button",{name:"Record Sale",exact:true}).click();
+ assert.equal(await page.getByLabel("Campaign (optional)",{exact:true}).inputValue(),campaign.id);
+ assert.equal(await page.getByLabel("Actual artwork selling price AFTER discounts ($)",{exact:true}).inputValue(),"123");
+ assert.equal(await page.getByLabel("Payment received ($) · 0 defaults to the full sale total; ignored when reusing",{exact:true}).isVisible(),false);
+ await page.getByRole("button",{name:"Save",exact:true}).click();
+ await page.getByRole("dialog").waitFor({state:"hidden"});
+ const sold=await state();
+ assert.equal(sold.campaigns.find(c=>c.id===campaign.id).receivedCents,12300);
+ assert.equal(sold.paintings.find(p=>p.projectId===repeat.projectId).availability,"Sold");
+ console.log("PASS: browser quick campaign creation, bulk selection, repeated painting entry, auto attribution, prefilled price and paid sale.");
+} finally {await browser.close();}

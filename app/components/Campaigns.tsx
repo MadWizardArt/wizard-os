@@ -1,5 +1,7 @@
 "use client";
-import ArtworkLifecycle from "./ArtworkLifecycle";
+import ArtworkLifecycle, { artworkSaleEditor } from "./ArtworkLifecycle";
+import CollectionPicker from "./CollectionPicker";
+import { campaignPotential, suggestArtworkCampaign } from "../../lib/campaign-quick";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   campaignStatuses,
@@ -174,6 +176,8 @@ export type Editor = {
   action: string;
   values: Record<string, unknown>;
   fields: Field[];
+  collection?: {paintings: Painting[]; reprice?: boolean};
+  autoCampaign?: boolean;
 };
 const textField = (
   name: string,
@@ -230,6 +234,10 @@ export default function Campaigns({
       const d = await r.json();
       if (!r.ok) throw new Error(d.error);
       await refresh();
+      if (payload.action === "campaign" && !payload.id && d.result?.id) {
+        setSelected(d.result.id);
+        window.history.replaceState(null,"",campaignUrl(d.result.id));
+      }
       if (close) setEditor(null);
       setNotice("Saved to Wizard OS.");
       return true;
@@ -308,12 +316,15 @@ export default function Campaigns({
         ? { ...c, targetCents: c.targetCents / 100 }
         : {
             title: "",
-            status: "Draft",
+            status: "Live",
             startDate: easternDate(),
-            endDate: easternDate(),
+            endDate: addDays(easternDate(),30),
+            projectIds: [],
+            discountPercent: "",
             targetCents: 0,
             notes: "",
           },
+      ...(!c && data ? {collection:{paintings:data.paintings.filter(p=>p.availability==="Available" && data.projects.some(project=>project.id===p.projectId))}} : {}),
       fields: [
         textField("title", "Campaign title", "text", true),
         selectField("status", "Status", campaignStatuses),
@@ -323,6 +334,12 @@ export default function Campaigns({
         textField("notes", "Notes", "textarea"),
       ],
     });
+  }
+  function collectionForm(reprice=false) {
+    if (!data || !c) return;
+    const linked = new Set(c.artwork.map(a=>a.projectId));
+    const paintings = data.paintings.filter(p=>p.availability==="Available" && data.projects.some(pj=>pj.id===p.projectId) && (reprice ? linked.has(p.projectId) : !linked.has(p.projectId)));
+    open({title:reprice?"Adjust collection prices":"Add artwork to campaign", action:"bulkCollection", values:{campaignId:c.id,projectIds:reprice?paintings.map(p=>p.projectId):[],discountPercent:"",reprice},fields:[],collection:{paintings,reprice}});
   }
   function taskForm(t?: Task) {
     open({
@@ -357,7 +374,7 @@ export default function Campaigns({
       ],
     });
   }
-  function paintingForm(p?: Painting) {
+  function paintingForm(p?: Painting, campaignId = !p && mode === "campaigns" ? c?.id ?? "" : "") {
     open({
       title: p ? "Edit painting" : "Add Painting",
       action: "painting",
@@ -377,6 +394,7 @@ export default function Campaigns({
             availability: "Available",
             regularPriceCents: "",
             batchId: "",
+            campaignId,
           },
       fields: [
         textField("title", "Artwork title", "text", true),
@@ -394,6 +412,7 @@ export default function Campaigns({
             ]
           : []),
         textField("regularPriceCents", "Regular price ($)", "number"),
+        ...(!p ? [{name:"campaignId",label:"Add to campaign (optional)",options:[{value:"",label:"No campaign"},...opts]}] : []),
         {
           name: "batchId",
           label: "Production batch (optional)",
@@ -595,6 +614,37 @@ export default function Campaigns({
       ],
     });
   }
+  function changeEditorField(field: string, value: unknown) {
+    setEditor(current => {
+      if (!current) return current;
+      const next = {...current.values,[field]:value};
+      let autoCampaign=current.autoCampaign;
+      if(current.action === "sale") {
+        const painting=data?.paintings.find(p=>p.projectId===current.values.projectId);
+        if(field==="saleDate") {
+          if(current.values.receivedDate===current.values.saleDate) next.receivedDate=value;
+          if(autoCampaign && data && painting) next.campaignId=suggestArtworkCampaign(data.campaigns,painting.projectId,String(value))?.id??"";
+        }
+        if(field==="campaignId") autoCampaign=false;
+        if(painting && (field==="campaignId" || next.campaignId!==current.values.campaignId)) {
+          const campaignPrice=(id:unknown)=>data?.campaigns.find(c=>c.id===id)?.artwork.find(a=>a.projectId===painting.projectId)?.salePriceCents??painting.regularPriceCents;
+          const previous=campaignPrice(current.values.campaignId);
+          if(current.values.salePriceCents==="" || (previous!=null && Number(current.values.salePriceCents)===previous/100)) {
+            const price=campaignPrice(next.campaignId);
+            next.salePriceCents=price==null?"":price/100;
+          }
+        }
+        if(painting?.regularPriceCents!=null && (field==="salePriceCents" || next.salePriceCents!==current.values.salePriceCents) && next.salePriceCents!=="") {
+          const original=painting.regularPriceCents/100;
+          const oldDiscount=Math.max(0,original-Number(current.values.salePriceCents));
+          if(Math.abs(Number(current.values.discountCents)-oldDiscount)<.011 || current.values.salePriceCents==="") {
+            next.discountCents=Math.max(0,Math.round((original-Number(next.salePriceCents))*100)/100);
+          }
+        }
+      }
+      return {...current,values:next,autoCampaign};
+    });
+  }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!editor) return;
@@ -610,7 +660,11 @@ export default function Campaigns({
             : Math.round(Number(payload[f.name]) * 100);
       } else if (f.type === "number") payload[f.name] = Number(payload[f.name]);
     }
-    await mutate(payload);
+    const another = editor.action === "painting" && !editor.values.projectId && (e.nativeEvent as SubmitEvent).submitter?.getAttribute("data-repeat") === "true";
+    const saved = await mutate(payload);
+    if (saved && another) {
+      open({...editor,values:{...editor.values,title:"",thumbnail:"",imageUpload:""}});
+    }
   }
   const days = (() => {
     const first = month + "-01";
@@ -778,6 +832,7 @@ export default function Campaigns({
                   </div>
                   <progress aria-label="Revenue goal progress" max={c.targetCents || 1} value={Math.max(0, c.receivedCents)}/>
                   <p>{money(Math.max(0, c.targetCents - c.receivedCents))} remaining · {money(c.bookedCents)} booked</p>
+                  {c.status !== "Closed" && <p>{money(campaignPotential(c).potential)} priced available collection value · {campaignPotential(c).gap > 0 ? `${money(campaignPotential(c).gap)} short of goal if all priced available work sells` : "Booked sales plus available work can cover goal"}{campaignPotential(c).unpriced ? ` · ${campaignPotential(c).unpriced} unpriced` : ""}. Not received revenue.</p>}
                   <div className="salesSplit">
                     <p>Artworks sold in season<strong>{new Set(data.paintings.flatMap(p => (p.sales ?? []).filter(s => s.status === "Active" && s.campaignId === c.id).map(s => s.projectId))).size}</strong></p>
                     <p>Available in collection<strong>{c.artwork.filter(a => a.painting.availability === "Available").length}</strong></p>
@@ -786,7 +841,7 @@ export default function Campaigns({
                   <div className="salesBar"><a className="primary" href="/inventory">Record Sale</a><a href="/calendar">Calendar →</a></div>
                 </section>
                 <h3>Featured collection</h3>
-                <div className="salesBar"><button onClick={() => linkForm()}>Link existing artwork</button><a href="/inventory">Manage inventory →</a></div>
+                <div className="salesBar"><button className="primary" onClick={() => collectionForm()}>Add artwork</button><button onClick={() => paintingForm()}>New painting</button>{c.artwork.some(a=>a.painting.availability==="Available")&&<button onClick={()=>collectionForm(true)}>Collection discount</button>}<a href="/inventory">Manage inventory →</a></div>
                 <div className="salesGrid">
                   {c.artwork.map(a => <article key={a.projectId} className="panel">
                     <Thumb painting={a.painting}/><h3>{a.painting.project.title}</h3>
@@ -794,6 +849,7 @@ export default function Campaigns({
                     <p>{a.painting.availability}{a.painting.availability === "Sold" ? " · unavailable in every campaign" : ""}</p>
                     <p>{money(a.salePriceCents ?? a.painting.regularPriceCents)}{a.salePriceCents != null && ` · Regular: ${money(a.painting.regularPriceCents)}`}</p>
                     <div className="salesBar">
+                      {["Available","Reserved"].includes(a.painting.availability)&&<button className="primary" onClick={()=>open(artworkSaleEditor(data,data.paintings.find(p=>p.projectId===a.projectId)??a.painting,undefined,c.id))}>Record Sale</button>}
                       <button onClick={() => linkForm(a.projectId, a.salePriceCents)}>Sale price</button>
                       <button onClick={() => paintingForm(a.painting)}>Edit painting</button>
                       <button disabled={busy} onClick={() => mutate({action:"unlinkPainting",campaignId:c.id,projectId:a.projectId})}>Unlink</button>
@@ -827,6 +883,7 @@ export default function Campaigns({
                         New production batch
                       </button>
                     </div>
+                    <button onClick={()=>linkForm()}>Link a completed project manually</button>
                     <h3>Production batches</h3>
                     {c.batches.map((b) => (
                       <section className="panel" key={b.id}>
@@ -1132,8 +1189,12 @@ export default function Campaigns({
               aria-label={editor.title}
             >
               <h2>{editor.title}</h2>
-              <div className="salesForm">
-                {editor.fields.map((f) => (
+              {(() => {
+                const isAdvanced = (f: Field) =>
+                  editor.action === "sale" ? !["salePriceCents","saleDate","campaignId","fulfillment"].includes(f.name) :
+                  editor.action === "painting" ? ["thumbnail","availability","batchId"].includes(f.name) :
+                  editor.action === "campaign" ? ["status","notes"].includes(f.name) : false;
+                const renderField = (f: Field) => (
                   <label key={f.name}>
                     <span>{f.label}</span>
                     {f.type === "file" ? (
@@ -1152,19 +1213,9 @@ export default function Campaigns({
                         aria-label={f.label}
                         required={f.required}
                         value={String(editor.values[f.name] ?? "")}
-                        onChange={(e) =>
-                          setEditor({
-                            ...editor,
-                            values: {
-                              ...editor.values,
-                              [f.name]: e.target.value,
-                            },
-                          })
-                        }
+                        onChange={(e) => changeEditorField(f.name,e.target.value)}
                       >
-                        <option value="" disabled={f.required}>
-                          Choose…
-                        </option>
+                        {!f.options.some(o=>o.value==="") && <option value="" disabled={f.required}>Choose…</option>}
                         {f.options.map((o) => (
                           <option value={o.value} key={o.value}>
                             {o.label}
@@ -1175,29 +1226,13 @@ export default function Campaigns({
                       <textarea
                         rows={6}
                         value={String(editor.values[f.name] ?? "")}
-                        onChange={(e) =>
-                          setEditor({
-                            ...editor,
-                            values: {
-                              ...editor.values,
-                              [f.name]: e.target.value,
-                            },
-                          })
-                        }
+                        onChange={(e) => changeEditorField(f.name,e.target.value)}
                       />
                     ) : f.type === "checkbox" ? (
                       <input
                         type="checkbox"
                         checked={editor.values[f.name] === true}
-                        onChange={(e) =>
-                          setEditor({
-                            ...editor,
-                            values: {
-                              ...editor.values,
-                              [f.name]: e.target.checked,
-                            },
-                          })
-                        }
+                        onChange={(e) => changeEditorField(f.name,e.target.checked)}
                       />
                     ) : (
                       <input
@@ -1212,20 +1247,24 @@ export default function Campaigns({
                               : undefined
                         }
                         value={String(editor.values[f.name] ?? "")}
-                        onChange={(e) =>
-                          setEditor({
-                            ...editor,
-                            values: {
-                              ...editor.values,
-                              [f.name]: e.target.value,
-                            },
-                          })
-                        }
+                        onChange={(e) => changeEditorField(f.name,e.target.value)}
                       />
                     )}
                   </label>
-                ))}
-              </div>
+                );
+                const basic=editor.fields.filter(f=>!isAdvanced(f));
+                const advanced=editor.fields.filter(isAdvanced);
+                return <>
+                  <div className="salesForm">{basic.map(renderField)}</div>
+                  {editor.action === "sale" && <p>Defaults to paid in full; open payment &amp; costs for a partial payment, tax, shipping, fees or an existing Money receipt.</p>}
+                  {editor.action==="campaign" && <p>Status: {String(editor.values.status)} · customize below if needed.</p>}
+                  {advanced.length>0 && <details className="panel" key={editor.action}><summary>{editor.action==="sale"?"Payment, discounts & costs":editor.action==="campaign"?"Status & notes":"Additional painting details"}</summary><div className="salesForm">{advanced.map(renderField)}</div></details>}
+                  {editor.collection && <CollectionPicker paintings={editor.collection.paintings} reprice={editor.collection.reprice} disabled={busy}
+                    selected={editor.values.projectIds as string[]} discount={String(editor.values.discountPercent??"")}
+                    onChange={ids=>setEditor({...editor,values:{...editor.values,projectIds:ids}})}
+                    onDiscount={discountPercent=>setEditor({...editor,values:{...editor.values,discountPercent}})}/>}
+                </>;
+              })()}
               {editor.action === "painting" && imageUploadStatus && (
                 <p aria-live="polite">{imageUploadStatus}</p>
               )}
@@ -1245,10 +1284,11 @@ export default function Campaigns({
                 <button
                   className="primary"
                   type="submit"
-                  disabled={busy || imageUploading}
+                  disabled={busy || imageUploading || (editor.action === "bulkCollection" && !(editor.values.projectIds as string[]).length)}
                 >
                   {imageUploading ? "Uploading…" : busy ? "Saving…" : "Save"}
                 </button>
+                {editor.action==="painting" && !editor.values.projectId && <button type="submit" data-repeat="true" disabled={busy||imageUploading}>Save &amp; add another</button>}
                 <button
                   type="button"
                   disabled={busy || imageUploading}
