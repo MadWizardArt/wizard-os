@@ -790,9 +790,12 @@ export default function Campaigns({
                 <div className="salesGrid">
                   {c.artwork.map(a => <article key={a.projectId} className="panel">
                     <Thumb painting={a.painting}/><h3>{a.painting.project.title}</h3>
-                    <p>{a.painting.availability} · {money(a.salePriceCents ?? a.painting.regularPriceCents)}</p>
+                    <p>{a.painting.dimensions || "Dimensions not entered"} · {a.painting.medium || "Medium not entered"} · {a.painting.framing || "Framing not entered"}</p>
+                    <p>{a.painting.availability}{a.painting.availability === "Sold" ? " · unavailable in every campaign" : ""}</p>
+                    <p>{money(a.salePriceCents ?? a.painting.regularPriceCents)}{a.salePriceCents != null && ` · Regular: ${money(a.painting.regularPriceCents)}`}</p>
                     <div className="salesBar">
                       <button onClick={() => linkForm(a.projectId, a.salePriceCents)}>Sale price</button>
+                      <button onClick={() => paintingForm(a.painting)}>Edit painting</button>
                       <button disabled={busy} onClick={() => mutate({action:"unlinkPainting",campaignId:c.id,projectId:a.projectId})}>Unlink</button>
                     </div>
                   </article>)}
@@ -817,71 +820,12 @@ export default function Campaigns({
                 {tab === "Artwork" && (
                   <>
                     <div className="salesBar">
-                      <button onClick={() => linkForm()}>
-                        Link existing artwork
-                      </button>
                       <button onClick={() => paintingForm()}>
                         Add Painting
                       </button>
                       <button onClick={() => batchForm()}>
                         New production batch
                       </button>
-                    </div>
-                    <div className="salesGrid">
-                      {c.artwork.map((a) => (
-                        <article className="panel" key={a.projectId}>
-                          <Thumb painting={a.painting} />
-                          <h3>{a.painting.project.title}</h3>
-                          <p>
-                            {a.painting.dimensions || "Dimensions not entered"}{" "}
-                            · {a.painting.medium || "Medium not entered"}
-                          </p>
-                          <p>Framing: {a.painting.framing || "Not entered"}</p>
-                          <p
-                            className={
-                              a.painting.availability === "Sold"
-                                ? "salesOverdue"
-                                : ""
-                            }
-                          >
-                            {a.painting.availability}
-                            {a.painting.availability === "Sold"
-                              ? " · unavailable in every campaign"
-                              : ""}
-                          </p>
-                          <p>
-                            Regular: {money(a.painting.regularPriceCents)}
-                            <br />
-                            Campaign:{" "}
-                            {money(
-                              a.salePriceCents ?? a.painting.regularPriceCents,
-                            )}
-                          </p>
-                          <div className="salesBar">
-                            <button
-                              onClick={() =>
-                                linkForm(a.projectId, a.salePriceCents)
-                              }
-                            >
-                              Sale price
-                            </button>
-                            <button onClick={() => paintingForm(a.painting)}>
-                              Edit painting
-                            </button>
-                            <button
-                              onClick={() =>
-                                mutate({
-                                  action: "unlinkPainting",
-                                  campaignId: c.id,
-                                  projectId: a.projectId,
-                                })
-                              }
-                            >
-                              Unlink
-                            </button>
-                          </div>
-                        </article>
-                      ))}
                     </div>
                     <h3>Production batches</h3>
                     {c.batches.map((b) => (
