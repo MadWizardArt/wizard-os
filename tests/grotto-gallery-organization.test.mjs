@@ -45,10 +45,10 @@ test("Delete All Non-Favorites is counted, double-confirmed and fail-closed", ()
   assert.match(deletion, /deleted\.count !== ids\.length/);
 });
 
-test("Muse identity remains provenance while the Atelier uses ten real interchangeable references", () => {
+test("Muse identity remains provenance while the Atelier uses twenty real interchangeable references", () => {
   assert.match(gallery, /museId: image\.museId/);
   assert.match(gallery, /studioInput: studioInputFromRecipe\(image\.recipeJson\)/);
-  assert.match(page, /REFERENCE_SLOT_COUNT = 10/);
+  assert.match(page, /REFERENCE_SLOT_COUNT = 20/);
   assert.match(page, /Generation reference bank/);
   assert.match(page, /activeReferenceId/);
   assert.match(page, /referenceId: primary\.id/);

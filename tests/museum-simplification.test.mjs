@@ -14,15 +14,17 @@ test("Museum shows character profiles without mirroring Crucible project cards",
   assert.doesNotMatch(room, /Visual only\. Manual presence/);
 });
 
-test("Council routes one accountable question to existing gated Intelligence", () => {
+test("Council has a direct lightweight session and a ChatGPT fallback", () => {
   const museum = read("../app/museum/page.tsx");
-  const intelligence = read("../app/museum/intelligence/page.tsx");
-  assert.match(museum, /source: "council", muse: lead\.id, brief/);
-  assert.match(museum, /Continue to Intelligence/);
-  assert.match(intelligence, /query\.get\("source"\) === "council"/);
-  assert.match(intelligence, /setDraft\(\{ museId: requested/);
-  assert.match(intelligence, /open=\{incomingReview\}/);
-  assert.match(intelligence, /Shared cognition.*routed evidence/);
+  const salon = read("../app/museum/Salon.tsx");
+  const route = read("../app/api/museum/council/route.ts");
+  assert.match(museum, /<Salon /);
+  assert.match(museum, /Intelligence archive/);
+  assert.doesNotMatch(museum, /Continue to Intelligence/);
+  assert.match(salon, /Copy prompt for ChatGPT/);
+  assert.match(route, /verifyArtistSession/);
+  assert.match(route, /readIntelligenceFuelUsage/);
+  assert.doesNotMatch(route, /runIntelligenceQuest\(|syncIntelligenceWorkingState\(/);
 });
 
 test("Agency focuses on proposals while profiles own charter and memory presentation", () => {
@@ -37,6 +39,6 @@ test("The Atelier opens independently from Muse identity", () => {
   const grotto = read("../app/grotto/page.tsx");
   assert.doesNotMatch(grotto, /get\("muse"\)/);
   assert.match(grotto, /The Atelier/);
-  assert.match(grotto, /REFERENCE_SLOT_COUNT = 10/);
+  assert.match(grotto, /REFERENCE_SLOT_COUNT = 20/);
   assert.match(grotto, /loadGallery\(initialSpace\)/);
 });
