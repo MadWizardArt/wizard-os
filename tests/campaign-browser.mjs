@@ -143,6 +143,7 @@ try {
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   await page.reload();
+  await page.getByText("Additional campaign records · tasks, production, promotion & ledger").click();
   await page.getByRole("tab", { name: "Content", exact: true }).click();
   await page.getByText("Draft copy stays editable.", { exact: true }).waitFor();
   await page.goto("http://127.0.0.1:3000/campaigns");
@@ -199,6 +200,32 @@ try {
   await page.getByRole('heading',{name:'Direct completed browser painting',exact:true}).waitFor();
   assert.ok((await card.textContent()).includes('Returned sale'));
   console.log('PASS: browser direct completed entry, WIP exclusion, manual paid sale, provisional profit, fulfillment and return persist after reload');
+  // Exercise the new Museum UX with a deterministic Council response; no external AI spend.
+  await page.route("**/api/museum/council", async (route) => {
+    assert.equal(route.request().method(), "POST");
+    const input = route.request().postDataJSON();
+    assert.equal(input.question, "What should I paint?");
+    await route.fulfill({json: {perspectives: [{museId: "aurelia", text: "Explore color."}, {museId: "novy", text: "Keep it simple."}], synthesis: "Make a small study."}});
+  });
+  await page.goto(base + "/museum");
+  await page.getByRole("button", {name: "Convene Council", exact: true}).first().click();
+  await page.getByLabel("Subject", {exact: true}).fill("What should I paint?");
+  await page.getByRole("button", {name: "Convene · 1 AI request"}).click();
+  await page.getByText("Make a small study.", {exact: true}).waitFor();
+  await page.getByRole("button", {name: "Keep conversation"}).click();
+  await page.getByText("Saved in this browser.").waitFor();
+  await page.getByRole("button", {name: "Cabinet of Wonders"}).click();
+  await page.getByRole("button", {name: "Keep this card"}).click();
+  await page.getByRole("button", {name: "Treasures", exact: true}).click();
+  await page.getByRole("button", {name: "Remove from collection"}).waitFor();
+  await page.getByRole("button", {name: "Alchemist’s Table"}).click();
+  await page.getByRole("button", {name: "Transmute"}).click();
+  await page.getByRole("button", {name: "Memory Palace"}).click();
+  await page.getByRole("heading", {name: "Direct completed browser painting", exact: true}).waitFor();
+  await page.setViewportSize({width:390,height:844});
+  await page.getByRole("button", {name: "Bestiary", exact: true}).click();
+  await page.getByRole("heading", {name: "Phoenix", exact: true}).waitFor();
+  console.log("PASS: Museum Council, mock response, local save, Daily Arcana, Treasures, Alchemist, Memory Palace and mobile Bestiary.");
   assert.deepEqual(errors, []);
   console.log(
     "PASS: real browser reload, Eastern dates in Tokyo browser, shared month/agenda task edits, inventory links, six-day sale window, Facebook draft persistence, mobile width",
