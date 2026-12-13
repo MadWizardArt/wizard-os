@@ -63,8 +63,25 @@ function windowDates(start: unknown, end: unknown) {
   return { startDate: s, endDate: e };
 }
 
-export async function GET() {
+async function dashboardSummary(){
+  const [campaigns,activeSales,transactions,savedGoal]=await Promise.all([
+    prisma.campaign.findMany({where:{status:{notIn:["Draft","Closed"]}},select:{id:true,title:true,status:true, targetCents:true,startDate:true,endDate:true},orderBy:{startDate:"asc"}}),
+    prisma.artworkSale.findMany({where:{status:"Active"},select:{campaignId:true,saleDate:true,salePriceCents:true,fulfillment:true,shippingIncomeCents:true,salesTaxCents:true,transactions:{select:{type:true,receivedAt:true,amountCents:true}}}}),
+    prisma.transaction.findMany({where:{type:{in:["INCOME","REFUND"]}},include:{project:{select:{type:true,title:true}}}}),
+    prisma.salesGoal.findUnique({where:{id:defaultGoal.id}}),
+  ]);
+  const goal=savedGoal??defaultGoal;
+  const unrecorded=activeSales.filter(s=>!s.transactions.some(t=>t.receivedAt&&["INCOME","REFUND"].includes(t.type)));
+  const inferred=unrecorded.filter(s=>s.saleDate>=goal.startDate&&s.saleDate<=goal.dueDate).reduce((sum,s)=>sum+s.salePriceCents,0);
+  const waiting=activeSales.filter(s=>["Awaiting shipment","Packing"].includes(s.fulfillment)).length;
+  const outstanding=activeSales.filter(s=>s.transactions.some(t=>t.receivedAt&&["INCOME","REFUND"].includes(t.type))&&s.transactions.filter(t=>t.receivedAt&&["INCOME","REFUND"].includes(t.type)).reduce((sum,t)=>sum+(t.type==="REFUND"?-1:1)*t.amountCents,0)<s.salePriceCents+s.shippingIncomeCents+s.salesTaxCents).length;
+  return {attention:{waiting,outstanding},campaigns:campaigns.map(c=>({...c,bookedCents:activeSales.filter(s=>s.campaignId===c.id).reduce((sum,s)=>sum+s.salePriceCents,0)})),
+    goal:{...goal,inferredReceivedCents:inferred,receivedCents:goalReceived(transactions,goal)+inferred}};
+}
+
+export async function GET(request:NextRequest) {
   try {
+    if(request.nextUrl.searchParams.get("view")==="summary")return NextResponse.json(await dashboardSummary(),{headers:{"Cache-Control":"no-store"}});
     const [campaigns, paintings, projects, transactions, savedGoal] =
       await Promise.all([
         prisma.campaign.findMany({ include, orderBy: { startDate: "asc" } }),
@@ -110,6 +127,7 @@ export async function GET() {
           bookedCents: activeSales
             .filter((sale) => sale.campaignId === c.id)
             .reduce((sum, sale) => sum + sale.salePriceCents, 0),
+          inferredReceivedCents: assumedReceived(unrecordedSales.filter(s=>s.campaignId===c.id)),
           receivedCents: transactions
             .filter((t) => t.campaignId === c.id)
             .reduce((s, t) => s + receiptValue(t, goal), 0) +
@@ -131,7 +149,7 @@ export async function GET() {
                     ...summary,
                     receivedCents: s.salePriceCents,
                     balanceCents: 0,
-                    paymentStatus: "Paid",
+                    paymentStatus: "Assumed paid (legacy)",
                   }
                 : summary,
             };
@@ -141,6 +159,7 @@ export async function GET() {
         transactions,
         goal: {
           ...goal,
+          inferredReceivedCents: assumedReceived(unrecordedSales.filter(s=>s.saleDate>=goal.startDate&&s.saleDate<=goal.dueDate)),
           receivedCents:
             goalReceived(transactions, goal) +
             assumedReceived(

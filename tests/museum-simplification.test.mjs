@@ -19,7 +19,7 @@ test("Council has a direct lightweight session and a ChatGPT fallback", () => {
   const salon = read("../app/museum/Salon.tsx");
   const route = read("../app/api/museum/council/route.ts");
   assert.match(museum, /<Salon /);
-  assert.match(museum, /Intelligence archive/);
+  assert.match(museum, /Historical archive/);
   assert.doesNotMatch(museum, /Continue to Intelligence/);
   assert.match(salon, /Copy prompt for ChatGPT/);
   assert.match(route, /verifyArtistSession/);
@@ -27,12 +27,8 @@ test("Council has a direct lightweight session and a ChatGPT fallback", () => {
   assert.doesNotMatch(route, /runIntelligenceQuest\(|syncIntelligenceWorkingState\(/);
 });
 
-test("Agency focuses on proposals while profiles own charter and memory presentation", () => {
-  const agency = read("../app/museum/agency/page.tsx");
-  assert.doesNotMatch(agency, /AGENT CHARTERS|Memory Ledger/);
-  assert.match(agency, /Proposal Queue/);
-  assert.match(agency, /outcomeByProposal/);
-  assert.match(agency, /recordOutcome/);
+test("Agency redirects to the historical archive",()=> {
+  assert.match(read("../app/museum/agency/page.tsx"),/redirect\("\/museum\/archive"\)/);
 });
 
 test("The Atelier opens independently from Muse identity", () => {

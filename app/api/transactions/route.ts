@@ -13,7 +13,7 @@ function monthRange(month: string | null) {
 export async function GET(request: NextRequest) {
   const { start, end } = monthRange(request.nextUrl.searchParams.get("month"));
   const transactions = await prisma.transaction.findMany({
-    where: { occurredAt: { gte: start, lt: end } },
+    where: { OR: [{type:"EXPENSE",occurredAt:{gte:start,lt:end}},{type:{in:["INCOME","REFUND"]},receivedAt:{gte:start,lt:end}},{type:{in:["INCOME","REFUND"]},receivedAt:null,occurredAt:{gte:start,lt:end}}] },
     orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }],
   });
   return NextResponse.json(transactions);

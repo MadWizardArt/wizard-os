@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "../../../lib/prisma";
 import { validDate } from "../../../lib/campaign-rules";
-import { emitMuseSignal } from "../../../lib/museum-signals";
 import { syncCompletedArtworkProject } from "../../../lib/artwork-project-state";
 export const runtime = "nodejs";
 function amount(v: unknown, nullable = false): number | null {
@@ -78,7 +77,7 @@ export async function POST(req: NextRequest) {
                   ]),
                 },
               });
-            const history = await tx.artworkHistory.create({
+            await tx.artworkHistory.create({
               data: {
                 projectId: project.id,
                 fromStatus: painting.availability,
@@ -88,17 +87,6 @@ export async function POST(req: NextRequest) {
                     ? "Painting completed and moved to available inventory."
                     : String(b.reason),
               },
-            });
-            await emitMuseSignal(tx, {
-              museId: "cleo",
-              title: b.action === "complete" ? "Painting entered available inventory" : "Painting lifecycle changed",
-              summary: `${project.title} moved from ${painting.availability} to ${next}.`,
-              type: b.action === "complete" ? "completed" : "update",
-              area: "Original Art / Inventory",
-              priority: next === "Sold" ? "high" : "normal",
-              visualState: "working",
-              relatedProjectId: project.id,
-              sourceKey: `artwork-history:${history.id}`,
             });
           }
           const updated = await tx.painting.update({
@@ -280,24 +268,13 @@ export async function POST(req: NextRequest) {
               });
             }
           }
-          const history = await tx.artworkHistory.create({
+          await tx.artworkHistory.create({
             data: {
               projectId: project.id,
               fromStatus: painting.availability,
               toStatus: "Sold",
               note: `Sale recorded on ${sale.saleDate}: artwork $${(sale.salePriceCents/100).toFixed(2)}; fulfillment ${sale.fulfillment}.`,
             },
-          });
-          await emitMuseSignal(tx, {
-            museId: "cleo",
-            title: "Painting sale entered the archive",
-            summary: `${project.title} was recorded sold for $${(sale.salePriceCents / 100).toFixed(2)}.`,
-            type: "completed",
-            area: "Original Art / Sales & Treasury",
-            priority: "high",
-            visualState: "working",
-            relatedProjectId: project.id,
-            sourceKey: `artwork-sale:${sale.id}:${history.id}`,
           });
           return sale;
         }

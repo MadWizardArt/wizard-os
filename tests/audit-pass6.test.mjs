@@ -19,7 +19,7 @@ const migrationSource = readFileSync(
   'utf8',
 );
 const soldCounterSource = readFileSync(
-  new URL('../app/components/SoldPaintingsCounterClient.tsx', import.meta.url),
+  new URL('../app/components/ArtworkLifecycle.tsx', import.meta.url),
   'utf8',
 );
 
@@ -41,7 +41,6 @@ test('September activation preserves prices and adds an operational runway', () 
 });
 
 test('undocumented historical archive value is never presented as profit', () => {
-  assert.match(soldCounterSource, /Historical listed value/);
-  assert.match(soldCounterSource, /profit is intentionally not estimated/);
-  assert.doesNotMatch(soldCounterSource, /Provisional profit/);
+  assert.match(soldCounterSource, /No profit or receipt amount is inferred from their list price/);
+  assert.match(soldCounterSource, /documented sale value/);
 });

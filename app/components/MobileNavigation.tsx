@@ -7,8 +7,8 @@ const destinations = [
   ["The Crucible", "/"], ["Campaigns", "/campaigns"],
   ["Projects", "/?view=projects"], ["Inventory & Sold", "/inventory"],
   ["Calendar", "/calendar"], ["Money", "/?view=money"],
-  ["Ventures", "/?view=ventures"], ["Clients", "/?view=customers"],
   ["Warlock", "/etsy"],
+  ["Ideas", "/?view=ventures"], ["Clients", "/?view=customers"],
 ];
 
 export default function MobileNavigation() {

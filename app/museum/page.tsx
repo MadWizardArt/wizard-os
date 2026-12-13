@@ -89,7 +89,7 @@ export default function MuseumPage() {
 
         <footer className={`${styles.footerNote} ${polish.footerNote}`}>
           <span>THE MUSEUM</span>
-          <p>Character · Curiosity · Imagination. <a href="/museum/intelligence">Intelligence archive</a> · <a href="/museum/agency">Agency archive</a></p>
+          <p>Character · Curiosity · Imagination. <a href="/museum/archive">Historical archive</a></p>
         </footer>
       </section>
     </main>

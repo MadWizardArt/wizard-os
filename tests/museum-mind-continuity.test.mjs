@@ -95,15 +95,6 @@ test("mind-state API preserves omitted optional fields instead of clearing or re
 });
 
 
-test("Intelligence Chamber exposes Novy continuity through the existing mind-state API", () => {
-  const source = readFileSync(new URL("../app/museum/intelligence/page.tsx", import.meta.url), "utf8");
-  assert.match(source, /\/api\/museum\/mind-state\?muse=novy/);
-  assert.match(source, /Working state ·/);
-  assert.match(source, /Mark complete/);
-  assert.match(source, /action: "verify"/);
-  assert.match(source, /action: "graduate"/);
-  assert.match(source, /Graduate lesson/);
-});
 
 
 test("powered Novy reasoning records the Artist relationship contract as context", () => {
@@ -119,16 +110,6 @@ test("mind-state API exposes the same Artist relationship contract used by Novy 
   assert.match(source, /relationship: mindKernel\?\.relationships\.artist \?\? null/);
 });
 
-test("Intelligence Chamber renders the inspectable Artist relationship contract", () => {
-  const source = readFileSync(new URL("../app/museum/intelligence/page.tsx", import.meta.url), "utf8");
-  assert.match(source, /Artist Relationship V/);
-  assert.match(source, /canonical working contract/);
-  assert.match(source, /threadRow/);
-  assert.match(source, /challengeDoctrine/);
-  assert.match(source, /continuationDoctrine/);
-  assert.match(source, /handoffDoctrine/);
-  assert.match(source, /trustRules/);
-});
 
 
 test("counterweight packet storage round trips without becoming memory or duplicating quest answers", () => {
@@ -163,16 +144,6 @@ test("Counterweight Packet V1 prepares quests but never fuels AI implicitly", ()
   assert.match(source, /synthesize rather than vote/i);
 });
 
-test("Counterweight Packet V1 is exposed in the Intelligence Chamber", () => {
-  const source = readFileSync(new URL("../app/museum/intelligence/page.tsx", import.meta.url), "utf8");
-  assert.match(source, /New counterweight/);
-  assert.match(source, /Create packet/);
-  assert.match(source, /prepare-counterweight/);
-  assert.match(source, /prepare-synthesis/);
-  assert.match(source, /Close packet/);
-  assert.match(source, /Counterweight ·/);
-  assert.match(source, /threadRow/);
-});
 
 
 test("intelligence source quests are loaded as attributed context instead of stuffed into the capped question field", () => {
@@ -202,28 +173,12 @@ test("default Museum intelligence budget allows four daily runs without widening
 });
 
 
-test("Intelligence Chamber uses one compact forum board instead of stacked feature dashboards", () => {
-  const page = readFileSync(new URL("../app/museum/intelligence/page.tsx", import.meta.url), "utf8");
-  assert.match(page, /COUNCIL BOARD/);
-  assert.match(page, /New quest/);
-  assert.match(page, /New counterweight/);
-  assert.match(page, /boardFilter/);
-  assert.match(page, /threadRow/);
-  assert.match(page, /Action ·/);
-  assert.match(page, /Quests ·/);
-  assert.match(page, /Packets ·/);
-  assert.match(page, /Knowledge ·/);
-  assert.doesNotMatch(page, /<section className=\{styles\.stats\}>/);
-  assert.doesNotMatch(page, /NOVY MIND · REFERENCE ORGANISM/);
-  assert.doesNotMatch(page, /COUNCIL COUNTERWEIGHT · V1/);
-  assert.doesNotMatch(page, /QUEST LOG/);
-});
 
-test("Intelligence forum CSS keeps threads compact until opened", () => {
-  const css = readFileSync(new URL("../app/museum/intelligence/selective-intelligence.module.css", import.meta.url), "utf8");
-  assert.match(css, /\.threadRow > summary/);
-  assert.match(css, /white-space: nowrap/);
-  assert.match(css, /text-overflow: ellipsis/);
-  assert.match(css, /\.threadBody/);
-  assert.match(css, /\.boardFilters/);
+
+test("legacy Intelligence route redirects to a read-only historical archive",()=>{
+ const source=readFileSync(new URL("../app/museum/intelligence/page.tsx",import.meta.url),"utf8");
+ assert.match(source,/redirect\("\/museum\/archive"\)/);
+ const api=readFileSync(new URL("../app/api/museum/archive/route.ts",import.meta.url),"utf8");
+ assert.match(api,/MUSEUM_INTERNAL_PROJECT_PREFIXES/);
+ assert.doesNotMatch(api,/export async function (POST|PATCH|DELETE)/);
 });

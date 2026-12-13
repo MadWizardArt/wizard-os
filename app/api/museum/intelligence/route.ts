@@ -11,7 +11,6 @@ import {
   retryIntelligenceQuest,
   runIntelligenceQuest,
 } from "../../../../lib/museum-intelligence";
-import { ensureCanonicalNineMusesKnowledge } from "../../../../lib/museum-knowledge-seed";
 import { intelligenceFuelEnabled, verifyArtistSession } from "../../../../lib/museum-artist-auth";
 import { resolveAiGatewayAuthToken } from "../../../../lib/vercel-oidc";
 
@@ -119,7 +118,6 @@ async function readGatewayStatus(auth: string, model: string): Promise<GatewaySt
 export async function GET(request: NextRequest) {
   const denied = requireArtist(request);
   if (denied) return denied;
-  await prisma.$transaction(async (tx) => ensureCanonicalNineMusesKnowledge(tx));
 
   const model = process.env.MUSE_INTELLIGENCE_MODEL || "openai/gpt-5.6-sol";
   const gatewayAuth = await resolveAiGatewayAuthToken();

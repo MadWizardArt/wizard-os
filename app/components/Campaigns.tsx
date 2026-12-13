@@ -77,12 +77,12 @@ function Thumb({ painting }: { painting: Painting }) {
     </span>
   );
 }
-function useSales() {
+function useSales(view:"full"|"summary"="full") {
   const [data, setData] = useState<SalesData | null>(null),
     [error, setError] = useState("");
   async function refresh() {
     try {
-      const r = await fetch("/api/campaigns", { cache: "no-store" });
+      const r = await fetch(view==="summary"?"/api/campaigns?view=summary":"/api/campaigns", { cache: "no-store" });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error);
       setData(d);
@@ -100,7 +100,7 @@ function useSales() {
   return { data, error, refresh };
 }
 export function CampaignDashboard() {
-  const { data, error, refresh } = useSales();
+  const { data, error, refresh } = useSales("summary");
   if (error)
     return (
       <section className="panel sales">
@@ -134,31 +134,11 @@ export function CampaignDashboard() {
         {g.excludeSalesTax ? " · excludes sales tax" : ""}
         {g.excludeShipping ? " and shipping" : ""}
       </p>
-      <div className="salesSplit">
-        <div>
-          <strong>Active campaigns · {active.length}</strong>
-          {active.map((c) => (
-            <p key={c.id}>
-              <a href={campaignUrl(c.id)}>{c.title}</a> · {c.status} ·{" "}
-              {money(c.bookedCents)} sold
-            </p>
-          ))}
-          {!active.length && (
-            <p>No active campaigns. Draft campaigns are in Campaigns.</p>
-          )}
-        </div>
-        <div><strong>Studio activity</strong><p><a href="/calendar">Open calendar for existing tasks and dates →</a></p></div>
-      </div>
-      <div className="salesBar">
-        <a className="primary" href="/campaigns?new=campaign">
-          New Campaign
-        </a>
-        <a className="primary" href="/inventory?new=painting">
-          Add Painting
-        </a>
-        <a className="primary" href="/inventory">
-          Record Sale
-        </a>
+      {!!g.inferredReceivedCents && <p>Includes {money(g.inferredReceivedCents)} historically assumed paid; not linked to receipts.</p>}
+      {data.attention && (data.attention.waiting>0||data.attention.outstanding>0) && <p><strong>Needs attention · </strong><a href="/inventory?phase=sold">{data.attention.waiting} awaiting shipment or packing · {data.attention.outstanding} sales with outstanding recorded payments</a></p>}
+      <div><strong>Active campaigns · {active.length}</strong>
+        {active.map(c=><p key={c.id}><a href={campaignUrl(c.id)}>{c.title}</a> · {money(c.bookedCents)} booked</p>)}
+        {!active.length&&<p>No active campaigns.</p>}
       </div>
     </section>
   );
@@ -792,6 +772,7 @@ export default function Campaigns({
                     Refunds reduce progress. Monthly qualifying-income goals are
                     unchanged.
                   </p>
+                  {!!data.goal.inferredReceivedCents && <p>Includes {money(data.goal.inferredReceivedCents)} historically assumed paid; not linked to receipts.</p>}
                   <a className="primary" href="/inventory">
                     Record Sale
                   </a>
@@ -810,6 +791,7 @@ export default function Campaigns({
                         <div className="salesThumbnails">{c.artwork.slice(0, 4).map(a => <Thumb key={a.projectId} painting={a.painting}/>)}</div>
                         <strong>{money(c.receivedCents)} / {money(c.targetCents)} received</strong>
                         <progress aria-label="Revenue goal progress" max={c.targetCents || 1} value={Math.max(0, c.receivedCents)}/>
+                  {!!c.inferredReceivedCents && <p>Includes {money(c.inferredReceivedCents)} historically assumed paid; not linked to receipts.</p>}
                         <p>{money(c.bookedCents)} booked · {c.artwork.length} artworks linked</p>
                       </a>)}
                       {!campaigns.length && <p>No {group.toLowerCase()}.</p>}

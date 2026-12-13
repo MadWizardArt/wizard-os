@@ -3,7 +3,7 @@
 import { inProduction } from "../lib/artwork-lifecycle";
 import { CampaignDashboard } from "./components/Campaigns";
 import StageEditor, { type EditableStage } from "./components/StageEditor";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 type Project = {
   artworkAvailability?: string | null;
@@ -51,6 +51,10 @@ type Transaction = {
 };
 type IncomeMetrics = {
   totalCents: number;
+  artCents: number;
+  nonArtCents: number;
+  expensesCents: number;
+  netCashCents: number;
   qualifyingCents: number;
   qualifyingShare: number;
   targets: Array<{ targetCents: number; progress: number; remainingCents: number }>;
@@ -86,7 +90,7 @@ type Customer = {
 
 type View = "dashboard" | "projects" | "project" | "money" | "ventures" | "customers";
 
-const nav = ["The Crucible", "Campaigns", "Projects", "Inventory", "Calendar", "Money", "Ventures", "Clients"] as const;
+const nav = ["The Crucible", "Campaigns", "Projects", "Inventory", "Calendar", "Money", "Ideas", "Clients"] as const;
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <label className="field"><span>{label}</span>{children}</label>;
@@ -110,16 +114,20 @@ export default function Home() {
   const [formError, setFormError] = useState("");
   const [newProject, setNewProject] = useState({ title: "", type: "ARTWORK", templateId: "", value: "", dueDate: "", nextAction: "", customerId: "" });
   const [newProjectStages, setNewProjectStages] = useState<string[]>([]);
+  const [detailedWorkflow,setDetailedWorkflow]=useState(false);
 
   const [selectedMonth, setSelectedMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [incomeMetrics, setIncomeMetrics] = useState<IncomeMetrics>({
     totalCents: 0,
+    artCents: 0, nonArtCents: 0, expensesCents: 0, netCashCents: 0,
     qualifyingCents: 0,
     qualifyingShare: 0,
     targets: [100000, 250000, 500000].map((targetCents) => ({ targetCents, progress: 0, remainingCents: targetCents })),
     nextTarget: { targetCents: 100000, progress: 0, remainingCents: 100000 },
   });
+  const [moneyError,setMoneyError]=useState("");
+  const [moneyReady,setMoneyReady]=useState(false);
   const [showTransaction, setShowTransaction] = useState(false);
   const [editingTransactionId, setEditingTransactionId] = useState<string | null>(null);
   const emptyTransaction = {
@@ -176,18 +184,21 @@ export default function Home() {
 
   useEffect(() => {
     loadProjects();
+  }, []);
+  useEffect(()=>{
+    if (!showNewProject || templates.length) return;
     fetch("/api/templates")
       .then((response) => response.ok ? response.json() : [])
       .then((data: WorkflowTemplate[]) => {
         setTemplates(data);
-        const artworkTemplate = data.find((template) => template.projectType === "ARTWORK");
+        const artworkTemplate = data.find((template) => template.projectType === newProject.type);
         if (artworkTemplate) {
           setNewProject((current) => ({ ...current, templateId: artworkTemplate.id }));
           setNewProjectStages(artworkTemplate.stages.map((stage) => stage.name));
         }
       })
       .catch(() => {});
-  }, []);
+  }, [showNewProject]);
 
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("project");
@@ -195,20 +206,25 @@ export default function Home() {
     if (found) openProject(found);
   }, [projects]);
 
-  const loadMoney = () => Promise.all([
-    fetch(`/api/transactions?month=${selectedMonth}`).then((response) => response.ok ? response.json() : []),
-    fetch(`/api/metrics/income?month=${selectedMonth}`).then((response) => response.ok ? response.json() : incomeMetrics),
-  ]).then(([ledger, metrics]) => {
-    setTransactions(ledger);
-    setIncomeMetrics(metrics);
-  }).catch(() => {});
-  useEffect(() => { loadMoney(); }, [selectedMonth]);
-
+  const loadMoney = async () => {
+    setMoneyReady(false);setMoneyError("");
+    try {
+      const metricsResponse=await fetch(`/api/metrics/income?month=${selectedMonth}`);
+      if(!metricsResponse.ok)throw Error("Money totals unavailable.");
+      const metrics=await metricsResponse.json();
+      if(view==="money"){
+        const response=await fetch(`/api/transactions?month=${selectedMonth}`);
+        if(!response.ok)throw Error("Money ledger unavailable.");
+        setTransactions(await response.json());
+      }
+      setIncomeMetrics(metrics);setMoneyReady(true);
+    } catch(e){setMoneyError(e instanceof Error?e.message:"Money unavailable.");}
+  };
+  useEffect(() => { if(view==="money"||view==="dashboard")void loadMoney(); }, [selectedMonth,view]);
   const loadVentures = () => fetch("/api/ventures").then((response) => response.ok ? response.json() : []).then(setVentures).catch(() => {});
-  useEffect(() => { loadVentures(); }, []);
-
+  useEffect(() => { if(view==="ventures")loadVentures(); }, [view]);
   const loadCustomers = () => fetch("/api/customers").then((response) => response.ok ? response.json() : []).then(setCustomers).catch(() => {});
-  useEffect(() => { loadCustomers(); }, []);
+  useEffect(() => { if(view==="customers"||view==="project"||showNewProject||showTransaction)loadCustomers(); }, [view,showNewProject,showTransaction]);
 
   const openProject = async (project: Project) => {
     setSelectedProject(project);
@@ -258,12 +274,13 @@ export default function Home() {
     const response = await fetch("/api/projects", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...newProject, stages: newProjectStages }),
+      body: JSON.stringify({ ...newProject, simple: !detailedWorkflow, stages: detailedWorkflow?newProjectStages:[] }),
     });
     const result = await response.json();
     setSaving(false);
     if (!response.ok) return setFormError(result.error ?? "Could not create project.");
     setShowNewProject(false);
+    setDetailedWorkflow(false);
     setNewProject({ title: "", type: "ARTWORK", templateId: templates.find((item) => item.projectType === "ARTWORK")?.id ?? "", value: "", dueDate: "", nextAction: "", customerId: "" });
     setNewProjectStages(templates.find((item) => item.projectType === "ARTWORK")?.stages.map((stage) => stage.name) ?? []);
     loadProjects();
@@ -305,9 +322,9 @@ export default function Home() {
     loadProjects();
   };
 
-  const money = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(cents / 100);
+  const money = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(cents / 100);
 
-  const openTransaction = (transaction?: Transaction) => {
+  const openTransaction = (transaction?: Transaction, type: "INCOME"|"EXPENSE" = "INCOME") => {
     setFormError("");
     setEditingTransactionId(transaction?.id ?? null);
     setTransactionForm(transaction ? {
@@ -321,7 +338,7 @@ export default function Home() {
       notes: transaction.notes ?? "",
       projectId: transaction.projectId ?? "",
       customerId: transaction.customerId ?? "",
-    } : { ...emptyTransaction, occurredAt: `${selectedMonth}-${new Date().getDate().toString().padStart(2, "0")}`, receivedAt: `${selectedMonth}-${new Date().getDate().toString().padStart(2, "0")}` });
+    } : { ...emptyTransaction, type, occurredAt: `${selectedMonth}-${new Date().getDate().toString().padStart(2, "0")}`, receivedAt: `${selectedMonth}-${new Date().getDate().toString().padStart(2, "0")}` });
     setShowTransaction(true);
   };
 
@@ -426,41 +443,32 @@ export default function Home() {
   };
 
   const productionProjects = projects.filter(inProduction);
-  const incomeBreakdown = useMemo(() => {
-    const received = transactions.filter((transaction) => transaction.type === "INCOME");
-    return {
-      art: received.filter((transaction) => !transaction.isNonArt).reduce((sum, transaction) => sum + transaction.amountCents, 0),
-      nonArt: received.filter((transaction) => transaction.isNonArt).reduce((sum, transaction) => sum + transaction.amountCents, 0),
-      leveraged: received.filter((transaction) => transaction.incomeClass === "RECURRING" || transaction.incomeClass === "PASSIVE_LIKE").reduce((sum, transaction) => sum + transaction.amountCents, 0),
-    };
-  }, [transactions]);
+  const cash = (amount:number) => moneyReady ? money(amount) : "—";
+  const CashSummary = () => <>
+    {moneyError&&<p role="alert">{moneyError} <button onClick={()=>void loadMoney()}>Retry</button></p>}
+    <section className="metrics">
+      <article className="metric"><span>Received income</span><strong>{cash(incomeMetrics.totalCents)}</strong><small>Receipts less refunds, gross cash</small></article>
+      <article className="metric"><span>Recorded expenses</span><strong>{cash(incomeMetrics.expensesCents)}</strong><small>Expenses entered in Money</small></article>
+      <article className="metric"><span>Net recorded cash</span><strong>{cash(incomeMetrics.netCashCents)}</strong><small>Not accounting profit</small></article>
+      <article className="metric"><span>Art income received</span><strong>{cash(incomeMetrics.artCents)}</strong><small>From the same received ledger</small></article>
+    </section>
+  </>;
 
   const Dashboard = () => <>
     <header className="topbar">
       <div><p className="eyebrow">{todayLabel}</p><h2>The Crucible</h2></div>
       <div className="dashboardActions"><a className="primary warlockMobile" href="/etsy">Warlock</a><button className="primary" onClick={() => setShowNewProject(true)}>+ New Work Order</button></div>
     </header>
+    <section className="panel"><div className="panelHead"><h3>Quick actions</h3></div><div className="dashboardActions">
+      <a className="primary" href="/inventory?new=painting">Add painting</a><a className="primary" href="/inventory">Record sale</a><a className="primary" href="/campaigns?new=campaign">New campaign</a>
+      <button className="primary" onClick={()=>{setView("money");openTransaction(undefined,"EXPENSE");}}>Record expense</button>
+    </div></section>
+    <CashSummary/>
     <CampaignDashboard />
-
     <section id="projects" className="panel projectPanel">
-      <div className="panelHead"><div><p className="eyebrow">Studio + business</p><h3>Active Projects</h3></div><span className="panelHint">Select any item to enter its workspace</span></div>
-      {projectsError ? <div className="emptyState"><strong>Project data unavailable</strong><p>{projectsError}</p><button className="primary" onClick={loadProjects}>Retry</button></div> : productionProjects.length === 0 ? <div className="emptyState"><strong>No active projects</strong><p>Create work only when there is something real to track.</p></div> : <div className="projectGrid">{productionProjects.map((project) => <button className="projectCard" key={project.id} onClick={() => openProject(project)}>
-        <div className="projectCardTop"><span className={`status ${project.tone}`}>{project.kind}</span><span className="openHint">Open ↗</span></div>
-        <h3>{project.title}</h3><p>{project.status}</p><div className="progress"><i style={{ width: `${project.progress}%` }} /></div>
-        <div className="projectMeta"><span>{project.progress}%</span><span>{project.due}</span></div><small>Next: {project.next || "Choose next action"}</small>
-      </button>)}</div>}
-    </section>
-
-    <section className="metrics">
-      <article className="metric"><span>Month Revenue</span><strong>{money(incomeMetrics.totalCents)}</strong><small>Income actually received</small></article>
-      <article className="metric"><span>Qualifying Income</span><strong>{money(incomeMetrics.qualifyingCents)}</strong><small>{incomeMetrics.qualifyingShare}% of received income</small></article>
-      <article className="metric"><span>Open Work</span><strong>{productionProjects.length}</strong><small>Active project records</small></article>
-      <article className="metric"><span>Next Freedom Target</span><strong>{incomeMetrics.nextTarget.progress}%</strong><small>{money(incomeMetrics.qualifyingCents)} / {money(incomeMetrics.nextTarget.targetCents)}</small></article>
-    </section>
-
-    <section className="lowerGrid">
-      <article className="panel"><div className="panelHead"><div><p className="eyebrow">Priority</p><h3>Next Best Actions</h3></div></div><ol className="actions">{productionProjects.filter((project) => !["COMPLETE", "ARCHIVED"].includes(project.statusEnum ?? "")).slice(0, 5).map((project, index) => <li key={project.id}><span>{String(index + 1).padStart(2, "0")}</span><div><button className="backButton" onClick={() => openProject(project)}>{project.next || "Choose next action"}</button><p>{project.title} · {project.status} · {project.due}</p></div></li>)}</ol>{!productionProjects.some((project) => !["COMPLETE", "ARCHIVED"].includes(project.statusEnum ?? "")) && <p className="note">No unfinished work.</p>}</article>
-      <article className="panel"><div className="panelHead"><div><p className="eyebrow">Recorded this month</p><h3>Income Classification</h3></div></div><div className="mix"><div><span>Art income</span><strong>{money(incomeBreakdown.art)}</strong></div><div><span>Non-art income</span><strong>{money(incomeBreakdown.nonArt)}</strong></div><div><span>Recurring / passive-like</span><strong>{money(incomeBreakdown.leveraged)}</strong></div></div><div className="rule">✦</div><p className="note">These figures come from the ledger; no placeholder percentages are shown.</p></article>
+      <div className="panelHead"><div><p className="eyebrow">Studio + business</p><h3>Open work · {productionProjects.length}</h3></div><button className="backButton" onClick={()=>setView("projects")}>All projects →</button></div>
+      {projectsError ? <div className="emptyState"><strong>Project data unavailable</strong><p>{projectsError}</p><button className="primary" onClick={loadProjects}>Retry</button></div> :
+      productionProjects.length===0?<p className="note">No unfinished work.</p>:<div className="projectList">{productionProjects.slice(0,5).map(project=><button className="projectListItem" key={project.id} onClick={()=>openProject(project)}><div className="projectListIdentity"><span className={`status ${project.tone}`}>{project.kind}</span><div><strong>{project.title}</strong><span>{project.status} · {project.due}</span></div></div><div className="projectListMeta"><small>{project.next||"Choose next action"}</small><b aria-hidden="true">›</b></div></button>)}</div>}
     </section>
   </>;
 
@@ -478,23 +486,24 @@ export default function Home() {
   const ProjectWorkspace = () => selectedProject && <>
     <header className="topbar"><div><button className="backButton" onClick={() => setView("projects")}>← Projects</button><p className="eyebrow">{selectedProject.kind} workspace</p><h2>{selectedProject.title}</h2>{selectedProject.type === "ARTWORK" && <><a className="primary lifecycleLink" href={`/inventory?project=${selectedProject.id}`}>Artwork lifecycle →</a>{inProduction(selectedProject) && <button className="primary" onClick={async () => { const response = await fetch("/api/artwork", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "complete", projectId: selectedProject.id }) }); if (response.ok) window.location.assign(`/inventory?project=${selectedProject.id}`); else setFormError((await response.json()).error); }}>Complete Painting</button>}</>}</div><span className={`status ${selectedProject.tone}`}>{selectedProject.status}</span></header>
     {!projectDetail ? <section className="panel"><p className="note">Loading project record…</p>{formError && <p className="formError">{formError}</p>}</section> : <>
-      <section className="panel genericHero"><div><p className="eyebrow">Current progress</p><strong className="bigProgress">{projectDetail.progress}%</strong><div className="progress"><i style={{ width: `${projectDetail.progress}%` }} /></div></div><div className="genericStats"><div><span>Workflow</span><strong>{projectDetail.template?.name ?? "Custom"}</strong></div><div><span>Due</span><strong>{projectDetail.dueDate ? new Date(projectDetail.dueDate).toLocaleDateString() : "No deadline"}</strong></div><div><span>Next action</span><strong>{projectDetail.nextAction ?? "Choose next action"}</strong></div></div></section>
-      <section className="workflowGrid genericWorkflow">{projectDetail.stages.map((stage, index) => <button className="stageCard" key={stage.id} onClick={() => setEditingStage(stage)}><div className="stageTop"><span className="stageIcon">{String(index + 1).padStart(2, "0")}</span><span className="editHint">Edit ↗</span></div><h3>{stage.name}</h3><p>{stage.status.replaceAll("_", " ")} · {stage.progress}%</p><div className="progress"><i style={{ width: `${stage.progress}%` }} /></div></button>)}</section>
+      {projectDetail.stages.length>0&&<section className="panel genericHero"><div><p className="eyebrow">Current progress</p><strong className="bigProgress">{projectDetail.progress}%</strong><div className="progress"><i style={{ width: `${projectDetail.progress}%` }} /></div></div><div className="genericStats"><div><span>Workflow</span><strong>{projectDetail.template?.name ?? "Custom"}</strong></div><div><span>Due</span><strong>{projectDetail.dueDate ? new Date(projectDetail.dueDate).toLocaleDateString() : "No deadline"}</strong></div><div><span>Next action</span><strong>{projectDetail.nextAction ?? "Choose next action"}</strong></div></div></section>}
+      {projectDetail.stages.length>0&&<section className="workflowGrid genericWorkflow">{projectDetail.stages.map((stage, index) => <button className="stageCard" key={stage.id} onClick={() => setEditingStage(stage)}><div className="stageTop"><span className="stageIcon">{String(index + 1).padStart(2, "0")}</span><span className="editHint">Edit ↗</span></div><h3>{stage.name}</h3><p>{stage.status.replaceAll("_", " ")} · {stage.progress}%</p><div className="progress"><i style={{ width: `${stage.progress}%` }} /></div></button>)}</section>}
       <section className="panel"><div className="panelHead"><div><p className="eyebrow">Persistent record</p><h3>Project Details</h3></div></div><div className="formGrid"><Field label="Title"><input value={projectDetail.title} onChange={(event) => setProjectDetail({ ...projectDetail, title: event.target.value })} /></Field><Field label="Status"><select value={projectDetail.status} onChange={(event) => setProjectDetail({ ...projectDetail, status: event.target.value })}><option value="PLANNED">Planned</option><option value="ACTIVE">Active</option><option value="WAITING">Waiting</option><option value="BLOCKED">Blocked</option><option value="COMPLETE">Complete</option></select></Field><Field label="Related contact"><select value={projectDetail.customerId ?? ""} onChange={(event) => setProjectDetail({ ...projectDetail, customerId: event.target.value || null })}><option value="">None</option>{customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}</select></Field><Field label="Value ($)"><input type="number" min="0" value={projectDetail.valueCents == null ? "" : projectDetail.valueCents / 100} onChange={(event) => setProjectDetail({ ...projectDetail, valueCents: event.target.value === "" ? null : Math.round(Number(event.target.value) * 100) })} /></Field><Field label="Due date"><input type="date" value={projectDetail.dueDate?.slice(0, 10) ?? ""} onChange={(event) => setProjectDetail({ ...projectDetail, dueDate: event.target.value || null })} /></Field><Field label="Next action"><input value={projectDetail.nextAction ?? ""} onChange={(event) => setProjectDetail({ ...projectDetail, nextAction: event.target.value })} /></Field><Field label="Notes"><textarea value={projectDetail.notes ?? ""} onChange={(event) => setProjectDetail({ ...projectDetail, notes: event.target.value })} /></Field></div>{formError && <p className="formError">{formError}</p>}<div className="modalFoot"><button className="danger" onClick={archiveProject}>Archive project</button><button className="primary" disabled={saving} onClick={saveProject}>{saving ? "Saving…" : "Save changes"}</button></div></section>
     </>}
   </>;
 
   const MoneyWorkspace = () => <>
     <header className="topbar"><div><p className="eyebrow">Cashflow ledger</p><h2>Money</h2></div><div className="moneyControls"><input type="month" value={selectedMonth} onChange={(event) => setSelectedMonth(event.target.value)} /><button className="primary" onClick={() => openTransaction()}>+ Transaction</button></div></header>
-    <section className="metrics"><article className="metric"><span>Received Income</span><strong>{money(incomeMetrics.totalCents)}</strong><small>Income less refunds</small></article><article className="metric"><span>Qualifying Non-Art Income</span><strong>{money(incomeMetrics.qualifyingCents)}</strong><small>Recurring + passive-like only</small></article><article className="metric"><span>Qualifying Share</span><strong>{incomeMetrics.qualifyingShare}%</strong><small>Of received income</small></article><article className="metric"><span>Next Milestone</span><strong>{money(incomeMetrics.nextTarget.targetCents)}</strong><small>{money(incomeMetrics.nextTarget.remainingCents)} remaining</small></article></section>
-    <section className="panel milestonePanel"><div className="panelHead"><div><p className="eyebrow">Freedom targets</p><h3>Monthly Qualifying Income</h3></div><span className="panelHint">Only received, recurring or passive-like non-art income counts</span></div><div className="milestoneGrid">{incomeMetrics.targets.map((target) => <div className="milestone" key={target.targetCents}><div><strong>{money(target.targetCents)}</strong><span>{target.progress}%</span></div><div className="progress"><i style={{ width: `${target.progress}%` }} /></div><small>{target.remainingCents ? `${money(target.remainingCents)} remaining` : "Milestone reached"}</small></div>)}</div></section>
-    <section className="panel"><div className="panelHead"><div><p className="eyebrow">Selected month</p><h3>Income &amp; Expense Ledger</h3></div><span className="panelHint">Select a row to edit</span></div>{transactions.length === 0 ? <div className="emptyState"><strong>No transactions yet</strong><p>Add received income or an expense to begin measuring this month.</p><button className="primary" onClick={() => openTransaction()}>Add first transaction</button></div> : <div className="tableWrap"><table><thead><tr><th>Date</th><th>Type</th><th>Source</th><th>Class</th><th>Qualifies</th><th>Amount</th></tr></thead><tbody>{transactions.map((transaction) => <tr className="clickRow" key={transaction.id} onClick={() => openTransaction(transaction)}><td>{new Date(transaction.occurredAt).toLocaleDateString()}</td><td>{transaction.type.replace("_", " ")}</td><td>{transaction.source}</td><td>{transaction.incomeClass?.replace("_", " ") ?? "—"}</td><td>{transaction.isNonArt && (transaction.incomeClass === "RECURRING" || transaction.incomeClass === "PASSIVE_LIKE") ? "Yes" : "No"}</td><td className={transaction.type === "EXPENSE" || transaction.type === "REFUND" ? "negative" : "positive"}>{transaction.type === "EXPENSE" || transaction.type === "REFUND" ? "−" : "+"}{money(transaction.amountCents)}</td></tr>)}</tbody></table></div>}</section>
+    <CashSummary/>
+    <details className="panel"><summary>Legacy non-art income targets</summary>    <section className="panel milestonePanel"><div className="panelHead"><div><p className="eyebrow">Freedom targets</p><h3>Monthly Qualifying Income</h3></div><span className="panelHint">Only received, recurring or passive-like non-art income counts</span></div><div className="milestoneGrid">{incomeMetrics.targets.map((target) => <div className="milestone" key={target.targetCents}><div><strong>{money(target.targetCents)}</strong><span>{target.progress}%</span></div><div className="progress"><i style={{ width: `${target.progress}%` }} /></div><small>{target.remainingCents ? `${money(target.remainingCents)} remaining` : "Milestone reached"}</small></div>)}</div></section>
+</details>
+    <section className="panel"><div className="panelHead"><div><p className="eyebrow">Selected month</p><h3>Income &amp; Expense Ledger</h3></div><span className="panelHint">Select a row to edit</span></div>{!moneyReady ? <p className="note">{moneyError||"Reading ledger…"}</p> : transactions.length === 0 ? <div className="emptyState"><strong>No transactions yet</strong><p>Add received income or an expense to begin measuring this month.</p><button className="primary" onClick={() => openTransaction()}>Add first transaction</button></div> : <div className="tableWrap"><table><thead><tr><th>Date</th><th>Type</th><th>Source</th><th>Amount</th></tr></thead><tbody>{transactions.map((transaction) => <tr className="clickRow" key={transaction.id} onClick={() => openTransaction(transaction)}><td>{new Date(transaction.receivedAt || transaction.occurredAt).toLocaleDateString()}</td><td>{transaction.type.replace("_", " ")}</td><td>{transaction.source}</td><td className={transaction.type === "EXPENSE" || transaction.type === "REFUND" ? "negative" : "positive"}>{transaction.type === "EXPENSE" || transaction.type === "REFUND" ? "−" : "+"}{money(transaction.amountCents)}</td></tr>)}</tbody></table></div>}</section>
   </>;
 
   const VenturesWorkspace = () => <>
-    <header className="topbar"><div><p className="eyebrow">Opportunity portfolio</p><h2>Ventures</h2></div><button className="primary" onClick={() => openVenture()}>+ New Venture</button></header>
-    <section className="panel ventureIntro"><div><p className="eyebrow">Decision aid</p><h3>Prioritize freedom, not busyness</h3><p className="note">Scores reward demand, margin, recurrence, and automation. High startup costs and required weekly hours lower the result.</p></div><div className="scoreLegend"><strong>0–39</strong><span>Weak</span><strong>40–69</strong><span>Test carefully</span><strong>70–100</strong><span>High potential</span></div></section>
-    {ventures.length === 0 ? <section className="panel emptyState"><strong>No ventures scored yet</strong><p>Add an income idea to compare its financial usefulness and administrative burden.</p><button className="primary" onClick={() => openVenture()}>Score first venture</button></section> : <section className="ventureGrid">{ventures.map((venture) => <button className="ventureCard" key={venture.id} onClick={() => openVenture(venture)}><div className="ventureTop"><span className={`score ${venture.score >= 70 ? "high" : venture.score >= 40 ? "mid" : "low"}`}>{venture.score}</span><span className="status navy">{venture.status.replace("_", " ")}</span></div><h3>{venture.name}</h3><p>{venture.description || "No description yet."}</p><div className="ventureFactors"><span>Demand <b>{venture.demand}</b></span><span>Margin <b>{venture.margin}</b></span><span>Recurring <b>{venture.recurrence}</b></span><span>Automation <b>{venture.automation}</b></span></div><small>Next: {venture.nextAction || "Choose a validation action"}</small></button>)}</section>}
+    <header className="topbar"><div><p className="eyebrow">Opportunity portfolio</p><h2>Ideas</h2></div><button className="primary" onClick={() => openVenture()}>+ New Idea</button></header>
+    <p className="note">Keep business ideas and their next inexpensive experiment. Old scores remain available when editing an idea.</p>
+    {ventures.length===0?<section className="panel emptyState"><strong>No ideas yet</strong><button className="primary" onClick={()=>openVenture()}>Add idea</button></section>:<section className="panel projectListPanel"><div className="projectList">{ventures.map(v=><button className="projectListItem" key={v.id} onClick={()=>openVenture(v)}><div><strong>{v.name}</strong><p>{v.description||"No description"}</p></div><div><span>{v.status}</span><p>Next: {v.nextAction||"Choose an experiment"}</p></div></button>)}</div></section>}
   </>;
 
   const CustomersWorkspace = () => <>
@@ -508,35 +517,37 @@ export default function Home() {
     if (item === "The Crucible") return setView("dashboard");
     if (item === "Projects") return setView("projects");
     if (item === "Money") return setView("money");
-    if (item === "Ventures") return setView("ventures");
+    if (item === "Ideas") return setView("ventures");
     if (item === "Clients") return setView("customers");
   };
 
-  const activeNav = (item: typeof nav[number]) => item === "The Crucible" && view === "dashboard" || item === "Money" && view === "money" || item === "Ventures" && view === "ventures" || item === "Clients" && view === "customers" || item === "Projects" && (view === "projects" || view === "project");
+  const activeNav = (item: typeof nav[number]) => item === "The Crucible" && view === "dashboard" || item === "Money" && view === "money" || item === "Ideas" && view === "ventures" || item === "Clients" && view === "customers" || item === "Projects" && (view === "projects" || view === "project");
 
   return <main className="shell">
-    <aside className="sidebar"><div className="brand"><span className="sigil">✦</span><div><h1>Wizard OS</h1><p>Operations Console</p></div></div><nav>{nav.map((item) => <button key={item} onClick={() => navigate(item)} className={activeNav(item) ? "navItem active" : "navItem"}>{item}</button>)}</nav><div className="sidebarBottom"><a className="primary warlockLink" href="/etsy">Warlock</a></div></aside>
+    <aside className="sidebar"><div className="brand"><span className="sigil">✦</span><div><h1>Wizard OS</h1><p>Operations Console</p></div></div><nav>{nav.slice(0,6).map((item) => <button key={item} onClick={() => navigate(item)} className={activeNav(item) ? "navItem active" : "navItem"}>{item}</button>)}<details open={view==="ventures"||view==="customers"||undefined}><summary className="navItem">More</summary>{nav.slice(6).map(item=><button key={item} onClick={()=>navigate(item)} className={activeNav(item)?"navItem active":"navItem"}>{item}</button>)}</details></nav><div className="sidebarBottom"><a className="primary warlockLink" href="/etsy">Warlock</a></div></aside>
     <section className="workspace">{view === "dashboard" ? <Dashboard /> : view === "projects" ? <ProjectsWorkspace /> : view === "money" ? <MoneyWorkspace /> : view === "ventures" ? <VenturesWorkspace /> : view === "customers" ? <CustomersWorkspace /> : <ProjectWorkspace />}</section>
 
     {editingStage && selectedProject && <StageEditor stage={editingStage} projectId={selectedProject.id} close={() => setEditingStage(null)} saved={refreshProject} />}
 
     {showNewProject && <div className="modalBackdrop" onMouseDown={() => setShowNewProject(false)}><section className="editWindow workOrderWindow" onMouseDown={(event) => event.stopPropagation()}>
       <div className="modalHead"><div><p className="eyebrow">Work intake</p><h2>Create Work Order</h2></div><button className="close" onClick={() => setShowNewProject(false)}>×</button></div>
-      <div className="workOrderLayout"><div className="formGrid workOrderFields">
-        <Field label="Project title"><input autoFocus value={newProject.title} onChange={(event) => setNewProject({ ...newProject, title: event.target.value })} placeholder="What are you working on?" /></Field>
-        <Field label="Kind of work"><select value={newProject.type} onChange={(event) => chooseProjectType(event.target.value)}><option value="ARTWORK">Original artwork</option><option value="COMMISSION">Commission</option><option value="DIGITAL_PRODUCT">Digital product</option><option value="CONTENT">Content</option></select></Field>
-        <Field label="Workflow template"><select value={newProject.templateId} onChange={(event) => chooseWorkflow(event.target.value)}>{templates.filter((template) => template.projectType === newProject.type).map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}</select></Field>
-        <Field label="Related contact"><select value={newProject.customerId} onChange={(event) => setNewProject({ ...newProject, customerId: event.target.value })}><option value="">None</option>{customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}</select></Field>
-        <Field label="Value ($)"><input type="number" min="0" value={newProject.value} onChange={(event) => setNewProject({ ...newProject, value: event.target.value })} /></Field>
+      <div className="formGrid"><Field label="Project title"><input autoFocus value={newProject.title} onChange={(event) => setNewProject({ ...newProject, title: event.target.value })} placeholder="What are you working on?" /></Field>
+        <Field label="Kind of work"><select value={newProject.type} onChange={(event) => chooseProjectType(event.target.value)}><option value="ARTWORK">Original artwork</option><option value="COMMISSION">Commission</option><option value="DIGITAL_PRODUCT">Digital product</option><option value="CONTENT">Content</option><option value="INTERNAL">General project</option></select></Field>
         <Field label="Due date"><input type="date" value={newProject.dueDate} onChange={(event) => setNewProject({ ...newProject, dueDate: event.target.value })} /></Field>
         <Field label="First next action"><input value={newProject.nextAction} onChange={(event) => setNewProject({ ...newProject, nextAction: event.target.value })} placeholder={newProjectStages[0] || "Choose the first action"} /></Field>
-      </div><section className="workflowBuilder"><div className="workflowBuilderHead"><div><p className="eyebrow">Production route</p><h3>Workflow Stages</h3></div><span>{newProjectStages.length} stages</span></div><p className="note">The template is copied into this work order. Rename, reorder, add, or remove stages without changing the reusable template.</p><ol>{newProjectStages.map((stage, index) => <li key={index}><span>{String(index + 1).padStart(2, "0")}</span><input value={stage} maxLength={80} onChange={(event) => updateNewProjectStage(index, event.target.value)} /><div><button disabled={index === 0} onClick={() => moveNewProjectStage(index, -1)} aria-label="Move stage up">↑</button><button disabled={index === newProjectStages.length - 1} onClick={() => moveNewProjectStage(index, 1)} aria-label="Move stage down">↓</button><button className="removeStage" disabled={newProjectStages.length === 1} onClick={() => setNewProjectStages((current) => current.filter((_, position) => position !== index))} aria-label="Remove stage">×</button></div></li>)}</ol><button className="addStage" disabled={newProjectStages.length >= 12} onClick={() => setNewProjectStages((current) => [...current, "New stage"])}>+ Add stage</button></section></div>
-      {formError && <p className="formError">{formError}</p>}<div className="modalFoot"><span>This creates a live project with its own editable workflow.</span><button className="primary" disabled={saving || !newProject.title.trim() || !newProject.templateId || !newProjectStages.some((stage) => stage.trim())} onClick={createProject}>{saving ? "Creating…" : "Create work order"}</button></div>
+      </div>
+      <details className="panel"><summary>Optional value &amp; contact</summary><div className="formGrid"><Field label="Related contact"><select value={newProject.customerId} onChange={(event) => setNewProject({ ...newProject, customerId: event.target.value })}><option value="">None</option>{customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}</select></Field>
+        <Field label="Value ($)"><input type="number" min="0" value={newProject.value} onChange={(event) => setNewProject({ ...newProject, value: event.target.value })} /></Field>
+        </div></details>
+      <Toggle label="Use detailed workflow stages" checked={detailedWorkflow} onChange={setDetailedWorkflow}/>
+      {detailedWorkflow&&<><div className="formGrid"><Field label="Workflow template"><select value={newProject.templateId} onChange={(event) => chooseWorkflow(event.target.value)}>{templates.filter((template) => template.projectType === newProject.type).map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}</select></Field>
+        </div><section className="workflowBuilder"><div className="workflowBuilderHead"><div><p className="eyebrow">Production route</p><h3>Workflow Stages</h3></div><span>{newProjectStages.length} stages</span></div><p className="note">The template is copied into this work order. Rename, reorder, add, or remove stages without changing the reusable template.</p><ol>{newProjectStages.map((stage, index) => <li key={index}><span>{String(index + 1).padStart(2, "0")}</span><input value={stage} maxLength={80} onChange={(event) => updateNewProjectStage(index, event.target.value)} /><div><button disabled={index === 0} onClick={() => moveNewProjectStage(index, -1)} aria-label="Move stage up">↑</button><button disabled={index === newProjectStages.length - 1} onClick={() => moveNewProjectStage(index, 1)} aria-label="Move stage down">↓</button><button className="removeStage" disabled={newProjectStages.length === 1} onClick={() => setNewProjectStages((current) => current.filter((_, position) => position !== index))} aria-label="Remove stage">×</button></div></li>)}</ol><button className="addStage" disabled={newProjectStages.length >= 12} onClick={() => setNewProjectStages((current) => [...current, "New stage"])}>+ Add stage</button></section></>}
+      {formError && <p className="formError">{formError}</p>}<div className="modalFoot"><span>{detailedWorkflow?"Uses the selected workflow template.":"A simple record; no stage administration required."}</span><button className="primary" disabled={saving || !newProject.title.trim() || (detailedWorkflow && (!newProject.templateId || !newProjectStages.some((stage) => stage.trim())))} onClick={createProject}>{saving ? "Creating…" : "Create work order"}</button></div>
     </section></div>}
 
-    {showTransaction && <div className="modalBackdrop" onMouseDown={() => setShowTransaction(false)}><section className="editWindow" onMouseDown={(event) => event.stopPropagation()}><div className="modalHead"><div><p className="eyebrow">Money ledger</p><h2>{editingTransactionId ? "Edit Transaction" : "Add Transaction"}</h2></div><button className="close" onClick={() => setShowTransaction(false)}>×</button></div><div className="formGrid"><Field label="Type"><select value={transactionForm.type} onChange={(event) => setTransactionForm({ ...transactionForm, type: event.target.value })}><option value="INCOME">Income</option><option value="EXPENSE">Expense</option><option value="REFUND">Refund</option></select></Field><Field label="Amount ($)"><input type="number" min="0.01" step="0.01" value={transactionForm.amount} onChange={(event) => setTransactionForm({ ...transactionForm, amount: event.target.value })} /></Field><Field label="Transaction date"><input type="date" value={transactionForm.occurredAt} onChange={(event) => setTransactionForm({ ...transactionForm, occurredAt: event.target.value })} /></Field>{transactionForm.type !== "EXPENSE" && <Field label="Date received"><input type="date" value={transactionForm.receivedAt} onChange={(event) => setTransactionForm({ ...transactionForm, receivedAt: event.target.value })} /></Field>}<Field label="Source"><input value={transactionForm.source} onChange={(event) => setTransactionForm({ ...transactionForm, source: event.target.value })} placeholder="Etsy, commission, client…" /></Field>{transactionForm.type !== "EXPENSE" && <Field label="Income class"><select value={transactionForm.incomeClass} onChange={(event) => setTransactionForm({ ...transactionForm, incomeClass: event.target.value })}><option value="ACTIVE">Active</option><option value="RECURRING">Recurring</option><option value="PASSIVE_LIKE">Passive-like</option></select></Field>}{transactionForm.type !== "EXPENSE" && <Toggle label="Non-art income" checked={transactionForm.isNonArt} onChange={(value) => setTransactionForm({ ...transactionForm, isNonArt: value })} />}<Field label="Related project"><select value={transactionForm.projectId} onChange={(event) => setTransactionForm({ ...transactionForm, projectId: event.target.value })}><option value="">None</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}</select></Field><Field label="Related contact"><select value={transactionForm.customerId} onChange={(event) => setTransactionForm({ ...transactionForm, customerId: event.target.value })}><option value="">None</option>{customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}</select></Field><Field label="Notes"><textarea value={transactionForm.notes} onChange={(event) => setTransactionForm({ ...transactionForm, notes: event.target.value })} /></Field></div>{formError && <p className="formError">{formError}</p>}<div className="modalFoot">{editingTransactionId ? <button className="danger" onClick={deleteTransaction}>Delete</button> : <span>Qualifying income requires both non-art and recurring/passive-like.</span>}<button className="primary" disabled={saving} onClick={saveTransaction}>{saving ? "Saving…" : "Save transaction"}</button></div></section></div>}
+    {showTransaction && <div className="modalBackdrop" onMouseDown={() => setShowTransaction(false)}><section className="editWindow" onMouseDown={(event) => event.stopPropagation()}><div className="modalHead"><div><p className="eyebrow">Money ledger</p><h2>{editingTransactionId ? "Edit Transaction" : "Add Transaction"}</h2></div><button className="close" onClick={() => setShowTransaction(false)}>×</button></div><div className="formGrid"><Field label="Type"><select value={transactionForm.type} onChange={(event) => setTransactionForm({ ...transactionForm, type: event.target.value })}><option value="INCOME">Income</option><option value="EXPENSE">Expense</option><option value="REFUND">Refund</option></select></Field><Field label="Amount ($)"><input type="number" min="0.01" step="0.01" value={transactionForm.amount} onChange={(event) => setTransactionForm({ ...transactionForm, amount: event.target.value })} /></Field><Field label="Transaction date"><input type="date" value={transactionForm.occurredAt} onChange={(event) => setTransactionForm({ ...transactionForm, occurredAt: event.target.value })} /></Field>{transactionForm.type !== "EXPENSE" && <Field label="Date received"><input type="date" value={transactionForm.receivedAt} onChange={(event) => setTransactionForm({ ...transactionForm, receivedAt: event.target.value })} /></Field>}<Field label="Source"><input value={transactionForm.source} onChange={(event) => setTransactionForm({ ...transactionForm, source: event.target.value })} placeholder="Etsy, commission, client…" /></Field>{transactionForm.type !== "EXPENSE" && <Field label="Income class"><select value={transactionForm.incomeClass} onChange={(event) => setTransactionForm({ ...transactionForm, incomeClass: event.target.value })}><option value="ACTIVE">Active</option><option value="RECURRING">Recurring</option><option value="PASSIVE_LIKE">Passive-like</option></select></Field>}{transactionForm.type !== "EXPENSE" && <Toggle label="Non-art income" checked={transactionForm.isNonArt} onChange={(value) => setTransactionForm({ ...transactionForm, isNonArt: value })} />}<Field label="Related project"><select value={transactionForm.projectId} onChange={(event) => setTransactionForm({ ...transactionForm, projectId: event.target.value })}><option value="">None</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}</select></Field><Field label="Related contact"><select value={transactionForm.customerId} onChange={(event) => setTransactionForm({ ...transactionForm, customerId: event.target.value })}><option value="">None</option>{customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}</select></Field><Field label="Notes"><textarea value={transactionForm.notes} onChange={(event) => setTransactionForm({ ...transactionForm, notes: event.target.value })} /></Field></div>{formError && <p className="formError">{formError}</p>}<div className="modalFoot">{editingTransactionId ? <button className="danger" onClick={deleteTransaction}>Delete</button> : <span>Record only money actually received or spent.</span>}<button className="primary" disabled={saving} onClick={saveTransaction}>{saving ? "Saving…" : "Save transaction"}</button></div></section></div>}
 
-    {showVenture && <div className="modalBackdrop" onMouseDown={() => setShowVenture(false)}><section className="editWindow" onMouseDown={(event) => event.stopPropagation()}><div className="modalHead"><div><p className="eyebrow">Opportunity scorecard</p><h2>{editingVentureId ? "Edit Venture" : "New Venture"}</h2></div><button className="close" onClick={() => setShowVenture(false)}>×</button></div><div className="formGrid"><Field label="Venture name"><input value={ventureForm.name} onChange={(event) => setVentureForm({ ...ventureForm, name: event.target.value })} placeholder="Digital templates, licensing…" /></Field><Field label="Status"><select value={ventureForm.status} onChange={(event) => setVentureForm({ ...ventureForm, status: event.target.value })}><option value="IDEA">Idea</option><option value="VALIDATING">Validating</option><option value="ACTIVE">Active</option><option value="PAUSED">Paused</option></select></Field><Field label="Description"><textarea value={ventureForm.description} onChange={(event) => setVentureForm({ ...ventureForm, description: event.target.value })} /></Field><Field label="Next action"><input value={ventureForm.nextAction} onChange={(event) => setVentureForm({ ...ventureForm, nextAction: event.target.value })} /></Field>{([['demand','Demand'],['margin','Margin'],['recurrence','Recurring potential'],['automation','Automation potential'],['defensibility','Defensibility'],['startupCost','Startup cost burden'],['weeklyHours','Weekly hours burden']] as const).map(([key, label]) => <Field key={key} label={`${label}: ${ventureForm[key]}/5`}><input type="range" min="1" max="5" value={ventureForm[key]} onChange={(event) => setVentureForm({ ...ventureForm, [key]: Number(event.target.value) })} /></Field>)}</div><p className="note">Higher is better except startup cost and weekly hours, where a higher number means a heavier burden.</p>{formError && <p className="formError">{formError}</p>}<div className="modalFoot">{editingVentureId ? <button className="danger" onClick={archiveVenture}>Archive</button> : <span>Scores are comparable across all ventures.</span>}<button className="primary" disabled={saving || !ventureForm.name.trim()} onClick={saveVenture}>{saving ? "Saving…" : "Save venture"}</button></div></section></div>}
+    {showVenture && <div className="modalBackdrop" onMouseDown={() => setShowVenture(false)}><section className="editWindow" onMouseDown={(event) => event.stopPropagation()}><div className="modalHead"><div><p className="eyebrow">Opportunity scorecard</p><h2>{editingVentureId ? "Edit Venture" : "New Venture"}</h2></div><button className="close" onClick={() => setShowVenture(false)}>×</button></div><div className="formGrid"><Field label="Venture name"><input value={ventureForm.name} onChange={(event) => setVentureForm({ ...ventureForm, name: event.target.value })} placeholder="Digital templates, licensing…" /></Field><Field label="Status"><select value={ventureForm.status} onChange={(event) => setVentureForm({ ...ventureForm, status: event.target.value })}><option value="IDEA">Idea</option><option value="VALIDATING">Validating</option><option value="ACTIVE">Active</option><option value="PAUSED">Paused</option></select></Field><Field label="Description"><textarea value={ventureForm.description} onChange={(event) => setVentureForm({ ...ventureForm, description: event.target.value })} /></Field><Field label="Next action"><input value={ventureForm.nextAction} onChange={(event) => setVentureForm({ ...ventureForm, nextAction: event.target.value })} /></Field></div><details className="panel"><summary>Optional historical scorecard</summary><div className="formGrid">{([['demand','Demand'],['margin','Margin'],['recurrence','Recurring potential'],['automation','Automation potential'],['defensibility','Defensibility'],['startupCost','Startup cost burden'],['weeklyHours','Weekly hours burden']] as const).map(([key, label]) => <Field key={key} label={`${label}: ${ventureForm[key]}/5`}><input type="range" min="1" max="5" value={ventureForm[key]} onChange={(event) => setVentureForm({ ...ventureForm, [key]: Number(event.target.value) })} /></Field>)}</div><p className="note">Higher is better except startup cost and weekly hours, where a higher number means a heavier burden.</p></details>{formError && <p className="formError">{formError}</p>}<div className="modalFoot">{editingVentureId ? <button className="danger" onClick={archiveVenture}>Archive</button> : <span>Scores are comparable across all ventures.</span>}<button className="primary" disabled={saving || !ventureForm.name.trim()} onClick={saveVenture}>{saving ? "Saving…" : "Save venture"}</button></div></section></div>}
 
     {showCustomer && <div className="modalBackdrop" onMouseDown={() => setShowCustomer(false)}><section className="editWindow" onMouseDown={(event) => event.stopPropagation()}><div className="modalHead"><div><p className="eyebrow">Relationship record</p><h2>{editingCustomerId ? "Edit Contact" : "New Contact"}</h2></div><button className="close" onClick={() => setShowCustomer(false)}>×</button></div><div className="formGrid"><Field label="Name"><input autoFocus value={customerForm.name} onChange={(event) => setCustomerForm({ ...customerForm, name: event.target.value })} placeholder="Collector, client, or lead" /></Field><Field label="Type"><select value={customerForm.type} onChange={(event) => setCustomerForm({ ...customerForm, type: event.target.value })}><option value="COLLECTOR">Collector</option><option value="CLIENT">Client</option><option value="LEAD">Lead</option><option value="PARTNER">Partner</option><option value="OTHER">Other</option></select></Field><Field label="Status"><select value={customerForm.status} onChange={(event) => setCustomerForm({ ...customerForm, status: event.target.value })}><option value="LEAD">Lead</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></Field><Field label="Last contact"><input type="date" value={customerForm.lastContactAt} onChange={(event) => setCustomerForm({ ...customerForm, lastContactAt: event.target.value })} /></Field><Field label="Email"><input type="email" value={customerForm.email} onChange={(event) => setCustomerForm({ ...customerForm, email: event.target.value })} /></Field><Field label="Phone"><input value={customerForm.phone} onChange={(event) => setCustomerForm({ ...customerForm, phone: event.target.value })} /></Field><Field label="Contact notes"><textarea value={customerForm.notes} onChange={(event) => setCustomerForm({ ...customerForm, notes: event.target.value })} placeholder="Preferences, conversation notes, follow-up context…" /></Field></div>{formError && <p className="formError">{formError}</p>}<div className="modalFoot">{editingCustomerId ? <button className="danger" onClick={archiveCustomer}>Archive</button> : <span>Only the name is required.</span>}<button className="primary" disabled={saving || !customerForm.name.trim()} onClick={saveCustomer}>{saving ? "Saving…" : "Save contact"}</button></div></section></div>}
 
