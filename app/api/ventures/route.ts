@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 
 export async function GET() {
   const ventures = await prisma.venture.findMany({ where: { archivedAt: null }, orderBy: { updatedAt: "desc" } });
-  return NextResponse.json(ventures.map((venture) => ({ ...venture, score: opportunityScore(venture) })).sort((a, b) => b.score - a.score));
+  return NextResponse.json(ventures.map((venture) => ({ ...venture, score: opportunityScore(venture) })));
 }
 
 export async function POST(request: NextRequest) {

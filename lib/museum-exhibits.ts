@@ -11,10 +11,9 @@ export const MUSE_LENSES: Record<MuseId,{lens:string;invitation:string;exhibit:"
  thalia:{lens:"Possibility",invitation:"Break one rule and see what grows in its place.",exhibit:"dreaming",cell:8},
 };
 export const EXHIBITS = [
- {id:"dreaming",title:"Dreaming Gallery",description:"Paintings that do not yet exist"},
- {id:"retrospective",title:"Artist Retrospective",description:"Your own work, rediscovered"},
- {id:"cabinet",title:"Cabinet of Curiosities",description:"Collect what inspires you"},
- {id:"observatory",title:"Observatory",description:"An experiment in color and form"},
+ {id:"identity",title:"Identity",description:"The founder and his philosophy"},
+ {id:"retrospective",title:"Retrospective",description:"Your completed artwork"},
+ {id:"discovery",title:"Discovery",description:"Explore ideas, color and curiosities"},
 ] as const;
 export const PALETTES = [
  {name:"Midnight orchard",colors:["#192840","#53547C","#9391B3","#C5A768","#F2EADB"]},

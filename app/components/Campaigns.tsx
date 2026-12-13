@@ -1,6 +1,8 @@
 "use client";
 import ArtworkLifecycle, { artworkSaleEditor } from "./ArtworkLifecycle";
 import CollectionPicker from "./CollectionPicker";
+import {paintingDefaults,PAINTING_DEFAULTS_KEY} from "../../lib/painting-defaults";
+import {artworkPhase} from "../../lib/artwork-lifecycle";
 import { campaignPotential, suggestArtworkCampaign } from "../../lib/campaign-quick";
 import { useEffect, useState, type FormEvent } from "react";
 import {
@@ -187,6 +189,7 @@ export default function Campaigns({
   const [saveError, setSaveError] = useState("");
   const [notice, setNotice] = useState("");
   const [initializedQuery, setInitializedQuery] = useState(false);
+  const [paintingFocus,setPaintingFocus]=useState<{phase:string}|null>(null);
   const c = data?.campaigns.find((c) => c.id === selected);
   const opts =
     data?.campaigns.map((c) => ({ value: c.id, label: c.title })) ?? [];
@@ -218,7 +221,7 @@ export default function Campaigns({
         setSelected(d.result.id);
         window.history.replaceState(null,"",campaignUrl(d.result.id));
       }
-      if (close) setEditor(null);
+      if (close) {setEditor(null); const url=new URL(location.href); if(url.searchParams.has("new")){url.searchParams.delete("new");window.history.replaceState(null,"",url.pathname+url.search);}}
       setNotice("Saved to Wizard OS.");
       return true;
     } catch (e) {
@@ -354,7 +357,9 @@ export default function Campaigns({
       ],
     });
   }
-  function paintingForm(p?: Painting, campaignId = !p && mode === "campaigns" ? c?.id ?? "" : "") {
+  function paintingForm(p?: Painting, campaignId = !p && mode === "campaigns" ? c?.id ?? "" : "", availability="Available") {
+    let defaults=paintingDefaults(null);
+    try{defaults=paintingDefaults(JSON.parse(localStorage.getItem(PAINTING_DEFAULTS_KEY)||"null"));}catch{}
     open({
       title: p ? "Edit painting" : "Add Painting",
       action: "painting",
@@ -368,10 +373,8 @@ export default function Campaigns({
         : {
             title: "",
             thumbnail: "",
-            dimensions: "",
-            medium: "",
-            framing: "",
-            availability: "Available",
+            ...defaults,
+            availability,
             regularPriceCents: "",
             batchId: "",
             campaignId,
@@ -385,7 +388,7 @@ export default function Campaigns({
         textField("framing", "Framing"),
         ...(!p
           ? [
-              selectField("availability", "Availability", [
+              selectField("availability", "Painting status", [
                 "Available",
                 "Not ready",
               ]),
@@ -462,7 +465,7 @@ export default function Campaigns({
     const q = new URLSearchParams(location.search);
     setSelected(q.get("campaign") ?? "");
     if (q.get("new") === "campaign") campaignForm();
-    if (q.get("new") === "painting") paintingForm();
+    if (q.get("new") === "painting") paintingForm(undefined,q.get("campaign")??"",q.get("phase")==="wip"?"Not ready":"Available");
     if (q.get("new") === "receipt") receiptForm();
   }, [data, initializedQuery]);
   const allTasks =
@@ -599,6 +602,7 @@ export default function Campaigns({
       if (!current) return current;
       const next = {...current.values,[field]:value};
       let autoCampaign=current.autoCampaign;
+      if(current.action==="painting" && field==="availability" && value==="Not ready") next.campaignId="";
       if(current.action === "sale") {
         const painting=data?.paintings.find(p=>p.projectId===current.values.projectId);
         if(field==="saleDate") {
@@ -642,6 +646,10 @@ export default function Campaigns({
     }
     const another = editor.action === "painting" && !editor.values.projectId && (e.nativeEvent as SubmitEvent).submitter?.getAttribute("data-repeat") === "true";
     const saved = await mutate(payload);
+    if(saved && editor.action==="painting" && !editor.values.projectId){
+      try{localStorage.setItem(PAINTING_DEFAULTS_KEY,JSON.stringify(paintingDefaults(editor.values)));}catch{}
+      if(mode==="inventory")setPaintingFocus({phase:artworkPhase(String(editor.values.availability))});
+    }
     if (saved && another) {
       open({...editor,values:{...editor.values,title:"",thumbnail:"",imageUpload:""}});
     }
@@ -658,7 +666,7 @@ export default function Campaigns({
           <span className="sigil">✦</span>
           <div>
             <h1>Wizard OS</h1>
-            <p>Operations Console</p>
+
           </div>
         </div>
         <nav>
@@ -841,7 +849,7 @@ export default function Campaigns({
                 </div>
                 <details className="panel">
                   <summary>Additional campaign records · tasks, production, promotion & ledger</summary>
-                  {c.project && <p>Linked work order: <a href={`/?project=${c.project.id}`}>{c.project.title}</a></p>}
+                  {c.project && <p>Linked project: <a href={`/?project=${c.project.id}`}>{c.project.title}</a></p>}
                   <div className="salesTabs" role="tablist">
                     {["Tasks", "Artwork", "Content", "Results"].map(t => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t}</button>)}
                   </div>
@@ -1006,6 +1014,7 @@ export default function Campaigns({
             )}
             {mode === "inventory" && (
               <ArtworkLifecycle
+                paintingFocus={paintingFocus}
                 data={data}
                 open={open}
                 mutate={mutate}
@@ -1174,7 +1183,7 @@ export default function Campaigns({
               {(() => {
                 const isAdvanced = (f: Field) =>
                   editor.action === "sale" ? !["salePriceCents","saleDate","campaignId","fulfillment"].includes(f.name) :
-                  editor.action === "painting" ? ["thumbnail","availability","batchId"].includes(f.name) :
+                  editor.action === "painting" ? ["thumbnail","batchId"].includes(f.name) :
                   editor.action === "campaign" ? ["status","notes"].includes(f.name) : false;
                 const renderField = (f: Field) => (
                   <label key={f.name}>
@@ -1194,6 +1203,7 @@ export default function Campaigns({
                       <select
                         aria-label={f.label}
                         required={f.required}
+                        disabled={editor.action==="painting" && f.name==="campaignId" && editor.values.availability==="Not ready"}
                         value={String(editor.values[f.name] ?? "")}
                         onChange={(e) => changeEditorField(f.name,e.target.value)}
                       >

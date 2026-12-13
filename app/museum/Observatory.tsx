@@ -15,7 +15,7 @@ export default function Observatory(){
  const [palette,setPalette]=useState(0);const [form,setForm]=useState<Composition>("Orbits");const [scale,setScale]=useState(1);const [rotation,setRotation]=useState(0);
  const [subject,setSubject]=useState(subjects[0]);const [movement,setMovement]=useState(movements[0]);const [mood,setMood]=useState(moods[0]);
  const selected=PALETTES[palette];
- return <section className={styles.panel}><p className={styles.kicker}>NOVY · TESSA</p><h2>The Observatory</h2><p>A small laboratory for color and composition. Change the arrangement, not the rules.</p>
+ return <section className={styles.panel}><h2>The Observatory</h2><p>A small laboratory for color and composition. Change the arrangement, not the rules.</p>
  <div className={gallery.canvas}><CompositionStudy colors={selected.colors} form={form} scale={scale} rotation={rotation}/></div>
  <div className={gallery.controls}>
    <label>Palette<select aria-label="Palette" value={palette} onChange={e=>setPalette(Number(e.target.value))}>{PALETTES.map((p,i)=><option key={p.name} value={i}>{p.name}</option>)}</select></label>

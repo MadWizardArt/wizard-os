@@ -14,3 +14,11 @@
 .artCard h3{font:400 18px Georgia,serif}.artCard a{font-size:12px;justify-self:flex-start}
 .controls{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px}.controls label{flex:1;min-width:140px}.controls input,.controls select{background:#101720;color:#e9e4da;border:1px solid #605a4e;padding:9px;border-radius:6px;width:100%}.canvas{overflow:hidden;border:1px solid #7c6949;border-radius:8px}.canvas svg{display:block;width:100%;height:auto}
 @media(max-width:600px){.profileBody{padding:16px}.profileArt{max-height:none}.exhibitNav{width:calc(100% - 24px)}}
+.identityHeader{display:grid;justify-items:center;text-align:center;gap:10px;padding:12px 0 24px;border-bottom:1px solid #665b41}
+.identityHeader img{object-fit:contain;filter:invert(1);opacity:.9;width:100px;height:auto}
+.manifesto{margin:0;padding:12px 0;border-left:2px solid #aa9566;padding-left:16px;line-height:1.85;color:#e8e0d2;font:italic 17px/1.85 Georgia,serif}
+.principles{display:grid;gap:12px;margin:0}.principles dt{color:#e1c68e;font-weight:600}.principles dd{margin:3px 0 0;color:#b8c0ca;line-height:1.5}
+.discoveryNav{max-width:960px;margin:24px auto 0;display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.discoveryNav button{border:1px solid #80704f;background:#202938;color:#e9d7ad;padding:9px 14px;border-radius:7px;cursor:pointer;font:inherit}
+.discoveryNav button[aria-pressed=true]{background:#69533e;color:white;border-color:#d2bd86}
+.discoveryBody>section{margin-top:12px}

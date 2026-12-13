@@ -12,7 +12,8 @@ test("Council is one bounded, authenticated gateway request and has no operation
 });
 test("Cabinet uses curated content and local collection, not paid AI",()=>{
  const cabinet=read("../app/museum/Cabinet.tsx");
- for(const label of ["Daily Arcana","Curiosities","Treasures"]) assert.ok(cabinet.includes(label));
+ for(const label of ["Curiosities","Treasures"]) assert.ok(cabinet.includes(label));
+ assert.doesNotMatch(cabinet,/Daily Arcana/);
  assert.match(read("../app/museum/useTreasures.ts"),/localStorage\.setItem/);
  assert.doesNotMatch(cabinet,/api\/museum\/council|method: "POST"/);
 });

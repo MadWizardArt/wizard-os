@@ -192,12 +192,14 @@ export default function ArtworkLifecycle({
   mutate,
   editPainting,
   busy,
+  paintingFocus,
 }: {
   data: SalesData;
   open: (e: Editor) => void;
   mutate: (p: Record<string, unknown>, close?: boolean) => Promise<boolean>;
   editPainting: (p: Painting) => void;
   busy: boolean;
+  paintingFocus?:{phase:string}|null;
 }) {
   const [phase, setPhase] = useState("Available Inventory"),
     [query, setQuery] = useState("");
@@ -220,6 +222,7 @@ export default function ArtworkLifecycle({
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     if(params.get("phase")==="sold")setPhase("Sold Archive");
+    if(params.get("phase")==="wip")setPhase("Works in Progress");
     const id = params.get("project");
     if (id) {
       const p = paintings.find((p) => p.projectId === id);
@@ -229,6 +232,7 @@ export default function ArtworkLifecycle({
       }
     }
   }, []);
+  useEffect(()=>{if(paintingFocus){setPhase(paintingFocus.phase);setQuery("");}},[paintingFocus]);
   function correction(p: Painting) {
     open({
       title: "Correct artwork status / record return",
