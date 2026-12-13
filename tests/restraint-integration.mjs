@@ -33,11 +33,11 @@ try{
  await unlockBrowser(page,base);
  await page.goto(base+"/");
  await page.getByRole("heading",{name:"Quick actions",exact:true}).waitFor();
- await page.getByRole("button",{name:"+ New Work Order",exact:true}).click();
+ await page.getByRole("button",{name:"+ New Project",exact:true}).click();
  await page.getByLabel("Project title").fill("Restraint browser project");
  assert.equal(await page.getByLabel("Workflow template").count(),0);
- await page.getByRole("button",{name:"Create work order"}).click();
- await page.getByRole("button",{name:"Create work order"}).waitFor({state:"hidden"});
+ await page.getByRole("button",{name:"Create project"}).click();
+ await page.getByRole("button",{name:"Create project"}).waitFor({state:"hidden"});
  await page.goto(base+"/?view=projects");
  await page.getByText("Restraint browser project",{exact:true}).waitFor();
  await page.goto(base+"/museum/intelligence");

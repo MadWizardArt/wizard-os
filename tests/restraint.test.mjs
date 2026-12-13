@@ -25,3 +25,22 @@ test("ordinary project setup is template-free and dashboard request is compact",
  assert.match(read("../app/components/Campaigns.tsx"),/\/api\/campaigns\?view=summary/);
  assert.doesNotMatch(read("../app/inventory/page.tsx"),/SoldPaintingsCounter/);
 });
+import {paintingDefaults} from "../lib/painting-defaults.ts";
+test("painting defaults contain only studio details, never prices, availability, titles or campaign assignments",()=>{
+ assert.deepEqual(paintingDefaults({title:"New",dimensions:"8x10",medium:"Acrylic",framing:"Black",regularPriceCents:999,availability:"Sold",campaignId:"x"}),{dimensions:"8x10",medium:"Acrylic",framing:"Black"});
+ assert.deepEqual(paintingDefaults(null),{dimensions:"",medium:"",framing:""});
+ const create=read("../app/api/campaigns/route.ts").split('case "painting":')[1].split('case "linkPainting":')[0];
+ assert.doesNotMatch(create,/workflowTemplate|stages:\s*\{/);
+});
+test("distillation retains historical records while retiring scorecards and duplicate inspiration",()=>{
+ const home=read("../app/page.tsx");
+ assert.doesNotMatch(home,/Optional historical scorecard|Legacy non-art income targets|New Work Order/);
+ assert.match(home,/CashSummary compact/);
+ assert.match(home,/Previous workflow stages/);
+ const museum=read("../app/museum/page.tsx");
+ assert.match(museum,/<Identity\/>/);
+ assert.match(museum,/<Discovery /);
+ assert.doesNotMatch(read("../app/museum/Cabinet.tsx"),/Daily Arcana/);
+ assert.match(read("../app/museum/Identity.tsx"),/\/api\/museum\/sigil/);
+ assert.doesNotMatch(read("../app/museum/Identity.tsx"),/Natal_Seal/);
+});

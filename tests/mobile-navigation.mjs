@@ -11,7 +11,7 @@ try {
  await page.waitForFunction(()=>{
   const date=document.querySelector('.topbar:has(.dashboardActions) .eyebrow');
   const warlock=document.querySelector('.dashboardActions .warlockMobile');
-  const order=[...document.querySelectorAll('.dashboardActions button')].find(el=>el.textContent?.includes('+ New Work Order'));
+  const order=[...document.querySelectorAll('.dashboardActions button')].find(el=>el.textContent?.includes('+ New Project'));
   const museum=document.querySelector('a[aria-label="Enter The Museum"]');
   return date instanceof HTMLElement && date.clientWidth>0 && warlock instanceof HTMLElement && order instanceof HTMLElement && museum instanceof HTMLElement;
  });
@@ -19,7 +19,7 @@ try {
   const date=document.querySelector('.topbar:has(.dashboardActions) .eyebrow');
   const title=document.querySelector('.topbar:has(.dashboardActions) h2');
   const warlock=document.querySelector('.dashboardActions .warlockMobile');
-  const order=[...document.querySelectorAll('.dashboardActions button')].find(el=>el.textContent?.includes('+ New Work Order'));
+  const order=[...document.querySelectorAll('.dashboardActions button')].find(el=>el.textContent?.includes('+ New Project'));
   const museum=document.querySelector('a[aria-label="Enter The Museum"]');
   if(!(date instanceof HTMLElement) || !(title instanceof HTMLElement) || !(warlock instanceof HTMLElement) || !(order instanceof HTMLElement) || !(museum instanceof HTMLElement)) throw new Error('Mobile header elements missing');
   const dateStyle=getComputedStyle(date);
@@ -40,7 +40,7 @@ try {
  assert.ok(mobileLayout.date.scrollWidth<=mobileLayout.date.clientWidth,`Crucible date should fit at 390px: ${JSON.stringify(mobileLayout)}`);
  assert.ok(mobileLayout.titleSize<=21,`Crucible mobile title should use the compact size: ${JSON.stringify(mobileLayout)}`);
  assert.notEqual(mobileLayout.warlock.display,'none','Warlock should be visible on mobile');
- assert.ok(Math.abs(mobileLayout.warlock.y-mobileLayout.order.y)<2,`Warlock and New Work Order should share one row: ${JSON.stringify(mobileLayout)}`);
+ assert.ok(Math.abs(mobileLayout.warlock.y-mobileLayout.order.y)<2,`Warlock and New Project should share one row: ${JSON.stringify(mobileLayout)}`);
  assert.ok(mobileLayout.warlock.width<=42 && mobileLayout.warlock.height<=42,`Warlock should be a compact logo button: ${JSON.stringify(mobileLayout)}`);
  assert.equal(mobileLayout.warlock.fontSize,0,`Warlock text label should be visually replaced by the sigil: ${JSON.stringify(mobileLayout)}`);
  assert.notEqual(mobileLayout.warlock.sigil,'none',`Warlock sigil should render: ${JSON.stringify(mobileLayout)}`);

@@ -1,7 +1,5 @@
 "use client";
-import {useEffect,useState} from "react";
-import {MUSE_DIRECTORY} from "../../lib/museum-directory";
-import {DREAMS,PALETTES} from "../../lib/museum-exhibits";
+import {useState} from "react";
 import {useTreasures} from "./useTreasures";
 import styles from "./Wonder.module.css";
 const curiosities=[
@@ -16,13 +14,10 @@ const curiosities=[
  ["Threshold","☽","An artistic motif: the passage from one world into another. Explore a door, river, window or change of season."],
 ] as const;
 export default function Cabinet(){
- const [view,setView]=useState("Daily Arcana");const [day,setDay]=useState(0);
+ const [view,setView]=useState("Curiosities");
  const {saved,notice,keep,remove}=useTreasures();
- useEffect(()=>{const now=new Date();setDay(Math.floor(Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())/86400000));},[]);
- const [title,subject,composition,paletteId]=DREAMS[day%DREAMS.length];const palette=PALETTES[paletteId];const muse=MUSE_DIRECTORY[day%MUSE_DIRECTORY.length];
- return <section className={styles.panel}><p className={styles.kicker}>SERAPHINE · MELINA · THE CURATORS</p><h2>Cabinet of Curiosities</h2><p>Symbols, mythology, creative invitations, and the things you decide are worth keeping.</p>
- <div className={styles.roster}>{["Daily Arcana","Curiosities","Treasures"].map(v=><button key={v} aria-pressed={view===v} onClick={()=>setView(v)}>{v}</button>)}</div>
- {view==="Daily Arcana"&&<article className={styles.tile}><p className={styles.kicker}>{muse.name} · Daily invitation</p><div className={styles.symbol}>{muse.symbol}</div><h2>{title}</h2><p>{subject} {composition}</p><div className={styles.swatches}>{palette.colors.map(c=><span key={c} title={c} style={{background:c}}/>)}</div><button onClick={()=>keep(title,`${subject}\n${composition}\n${palette.colors.join(", ")}`)}>Keep this card</button></article>}
+ return <section className={styles.panel}><h2>Cabinet of Curiosities</h2><p>Symbols, mythology, creative invitations, and the things you decide are worth keeping.</p>
+ <div className={styles.roster}>{["Curiosities","Treasures"].map(v=><button key={v} aria-pressed={view===v} onClick={()=>setView(v)}>{v}</button>)}</div>
  {view==="Curiosities"&&<div className={styles.cards}>{curiosities.map(c=><article className={styles.tile} key={c[0]}><div className={styles.symbol}>{c[1]}</div><h3>{c[0]}</h3><p>{c[2]}</p><button onClick={()=>keep(c[0],c[2])}>Collect</button></article>)}</div>}
  {view==="Treasures"&&<><p>All saved ideas and curiosities, including your previous Cabinet treasures. Saved in this browser.</p><div className={styles.cards}>{saved.map(s=><article className={styles.tile} key={s.title+s.text}><h3>{s.title}</h3><p className={styles.transcript}>{s.text}</p><button onClick={()=>remove(s.title,s.text)}>Remove from collection</button></article>)}</div>{!saved.length&&<p>No treasures yet.</p>}</>}
  {notice&&<p role="status">{notice}</p>}

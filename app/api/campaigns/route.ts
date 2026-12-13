@@ -315,27 +315,8 @@ export async function POST(request: NextRequest) {
               data: { title: required(b.title, "Title") },
             });
           } else {
-            const template = await tx.workflowTemplate.findFirst({
-              where: { projectType: "ARTWORK" },
-              include: { stages: { orderBy: { position: "asc" } } },
-            });
             const p = await tx.project.create({
-              data: {
-                title: required(b.title, "Title"),
-                type: "ARTWORK",
-                templateId: template?.id,
-                stages: {
-                  create: template?.stages.map((s) => ({
-                    name: s.name,
-                    position: s.position,
-                    fieldsJson: s.defaultFieldsJson,
-                  })) ?? [
-                    { name: "Paint", position: 0 },
-                    { name: "Prepare for sale", position: 1 },
-                    { name: "Fulfill", position: 2 },
-                  ],
-                },
-              },
+              data: { title: required(b.title, "Title"), type: "ARTWORK" },
             });
             projectId = p.id;
           }
