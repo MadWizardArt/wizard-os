@@ -11,6 +11,6 @@
 .dream{display:grid;gap:12px;border:1px solid #64583e;border-radius:9px;padding:18px;background:linear-gradient(160deg,#212938,#121923)}
 .dream h3{font:400 24px Georgia,serif;line-height:1.2}.dreamMark{width:100%;aspect-ratio:16/9;border-radius:5px;overflow:hidden}
 .artGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:18px}.artCard{display:grid;gap:8px;padding:12px;background:#111923;border:1px solid #4e4a3e;border-radius:8px}.artFrame{display:grid;place-items:center;aspect-ratio:4/3;background:#090e15;overflow:hidden;border:1px solid #655a45}.artFrame img{width:100%;height:100%;object-fit:contain}
-.artCard h3{font:400 18px Georgia,serif}.artCard a{font-size:12px;justify-self:start}
-.controls{display:flex;flex-wrap:wrap;align-items:end;gap:12px}.controls label{flex:1;min-width:140px}.controls input,.controls select{background:#101720;color:#e9e4da;border:1px solid #605a4e;padding:9px;border-radius:6px;width:100%}.canvas{overflow:hidden;border:1px solid #7c6949;border-radius:8px}.canvas svg{display:block;width:100%;height:auto}
+.artCard h3{font:400 18px Georgia,serif}.artCard a{font-size:12px;justify-self:flex-start}
+.controls{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px}.controls label{flex:1;min-width:140px}.controls input,.controls select{background:#101720;color:#e9e4da;border:1px solid #605a4e;padding:9px;border-radius:6px;width:100%}.canvas{overflow:hidden;border:1px solid #7c6949;border-radius:8px}.canvas svg{display:block;width:100%;height:auto}
 @media(max-width:600px){.profileBody{padding:16px}.profileArt{max-height:none}.exhibitNav{width:calc(100% - 24px)}}
