@@ -1,0 +1,16 @@
+/* Scoped to new exhibits and portraits: the original hall geometry remains untouched. */
+.portrait{display:block;width:100%;height:100%;background-image:url('/museum/muse-allegories.webp');background-size:300% 300%;background-repeat:no-repeat;background-color:#171724}
+.profile{position:fixed;margin:auto;max-width:min(640px,calc(100vw - 28px));max-height:calc(100dvh - 28px);width:100%;overflow:auto;padding:0;border:1px solid #a68b54;border-radius:14px;background:#121a24;color:#eae3d5;box-shadow:0 28px 100px #000b}
+.profile::backdrop{background:#06090dc9;backdrop-filter:blur(4px)}
+.profileArt{aspect-ratio:4/3;max-height:300px;width:100%;overflow:hidden;background:#18212c}
+.profileBody{display:grid;gap:12px;padding:24px}.profileBody h2{font:400 30px Georgia,serif;margin:0}.profileBody p{margin:0;line-height:1.5;color:#c8c4bb}.profileBody button,.profileBody a{border:1px solid #84714e;border-radius:6px;background:#222b38;color:#e8d4ab;cursor:pointer;font:inherit;padding:9px 12px;text-decoration:none}
+.profileClose{position:absolute;top:12px;right:12px;z-index:2;border:1px solid #a98a54;border-radius:50%;background:#0c1018dd;color:#fff;cursor:pointer;width:40px;height:40px;font-size:22px}
+.exhibitNav{flex-wrap:wrap;max-width:calc(100% - 24px)}
+@media(max-width:1250px) and (min-width:901px){.exhibitNav.exhibitNav{margin:8px auto 16px;max-width:calc(100% - 32px);justify-content:center}}
+.exhibitGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:14px}
+.dream{display:grid;gap:12px;border:1px solid #64583e;border-radius:9px;padding:18px;background:linear-gradient(160deg,#212938,#121923)}
+.dream h3{font:400 24px Georgia,serif;line-height:1.2}.dreamMark{width:100%;aspect-ratio:16/9;border-radius:5px;overflow:hidden}
+.artGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:18px}.artCard{display:grid;gap:8px;padding:12px;background:#111923;border:1px solid #4e4a3e;border-radius:8px}.artFrame{display:grid;place-items:center;aspect-ratio:4/3;background:#090e15;overflow:hidden;border:1px solid #655a45}.artFrame img{width:100%;height:100%;object-fit:contain}
+.artCard h3{font:400 18px Georgia,serif}.artCard a{font-size:12px;justify-self:flex-start}
+.controls{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px}.controls label{flex:1;min-width:140px}.controls input,.controls select{background:#101720;color:#e9e4da;border:1px solid #605a4e;padding:9px;border-radius:6px;width:100%}.canvas{overflow:hidden;border:1px solid #7c6949;border-radius:8px}.canvas svg{display:block;width:100%;height:auto}
+@media(max-width:600px){.profileBody{padding:16px}.profileArt{max-height:none}.exhibitNav{width:calc(100% - 24px)}}

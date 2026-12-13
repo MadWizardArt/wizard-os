@@ -4,14 +4,15 @@ import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
-test("Museum shows character profiles without mirroring Crucible project cards", () => {
-  const museum = read("../app/museum/page.tsx");
-  const room = read("../app/museum/MuseRoom.tsx");
-  assert.doesNotMatch(museum, /Nearby operational context|projects\.slice\(0, 8\)|copyCouncilPacket/);
-  assert.match(room, /MUSE_AGENT_CHARTERS\[muse\.id\]/);
-  assert.match(room, /\/api\/museum\/memory\?muse=/);
-  assert.match(room, /href="\/grotto">Enter The Atelier/);
-  assert.doesNotMatch(room, /Visual only\. Manual presence/);
+test("Museum keeps the hall and opens a compact profile instead of individual rooms",()=>{
+  const museum=read("../app/museum/page.tsx");
+  const profile=read("../app/museum/MuseProfile.tsx");
+  assert.match(museum,/<CouncilChamber onEnter=\{setProfile\}/);
+  assert.match(museum,/<MuseProfile /);
+  assert.match(profile,/showModal\(\)/);
+  assert.match(profile,/Historical archive/);
+  assert.doesNotMatch(profile,/fetch\(|MUSE_AGENT_CHARTERS/);
+  assert.doesNotMatch(museum,/Nearby operational context|copyCouncilPacket|<MuseRoom/);
 });
 
 test("Council has a direct lightweight session and a ChatGPT fallback", () => {

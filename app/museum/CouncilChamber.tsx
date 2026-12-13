@@ -5,8 +5,8 @@ import { useState, type CSSProperties } from "react";
 import type { MuseDirectoryEntry } from "../../lib/museum-directory";
 import type { MuseId } from "../../lib/museum";
 import { MUSE_BY_ID } from "../../lib/museum-directory";
-import { MUSE_ROOMS } from "../../lib/museum-rooms";
-import { RoomArtwork } from "./MuseRoom";
+import { MUSE_LENSES } from "../../lib/museum-exhibits";
+import AllegoryPortrait from "./AllegoryPortrait";
 import styles from "./CouncilChamber.module.css";
 import polish from "./CouncilChamberPolish.module.css";
 import systemPortal from "./CouncilSystemsPortal.module.css";
@@ -57,17 +57,17 @@ function MusePortal({ muse, index, onEnter }: {
       data-presence={presence}
 
       onClick={() => onEnter(muse.id)}
-      aria-label={`Enter ${muse.name}'s room, ${MUSE_ROOMS[muse.id].name}.`}
+      aria-label={`Meet ${muse.name}, ${MUSE_LENSES[muse.id].lens}`}
     >
       <span className={`${styles.arch} ${polish.arch}`} aria-hidden="true">
-        <span className={`${styles.roomWindow} ${polish.roomWindow}`}><RoomArtwork muse={muse} compact /></span>
+        <span className={`${styles.roomWindow} ${polish.roomWindow}`}><AllegoryPortrait id={muse.id}/></span>
         <span className={`${presenceStyles.portalHalo} ${presenceStyles[presence]}`} />
         <span className={styles.portalShade} />
         <span className={styles.lintel}>{muse.symbol}</span>
       </span>
       <span className={`${styles.nameplate} ${polish.nameplate}`}>
         <strong>{muse.name}</strong>
-        <small>{MUSE_ROOMS[muse.id].name}</small>
+        <small>{MUSE_LENSES[muse.id].lens}</small>
       </span>
     </button>
   );
