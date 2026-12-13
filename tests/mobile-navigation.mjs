@@ -48,6 +48,26 @@ try {
  assert.ok(mobileLayout.museum.width<=40 && mobileLayout.museum.height<=40,`Museum portal should be a discreet mobile sigil: ${JSON.stringify(mobileLayout)}`);
  assert.equal(mobileLayout.museum.text,'✦');
 
+ // Quick actions must look identical whether backed by an anchor or a button.
+ async function checkQuickActions(columns){
+  const actions=await page.locator('.quickActions .primary').evaluateAll(items=>items.map(el=>{
+   const s=getComputedStyle(el),r=el.getBoundingClientRect();
+   return {width:r.width,height:r.height,x:r.x,y:r.y,align:s.alignItems,justify:s.justifyContent,textAlign:s.textAlign,decoration:s.textDecorationLine,font:s.fontFamily,size:s.fontSize,weight:s.fontWeight,line:s.lineHeight};
+  }));
+  assert.equal(actions.length,4);
+  for(const a of actions){
+   assert.ok(Math.abs(a.width-actions[0].width)<1 && Math.abs(a.height-actions[0].height)<1);
+   assert.equal(a.align,'center');assert.equal(a.justify,'center');assert.equal(a.textAlign,'center');assert.equal(a.decoration,'none');
+   for(const k of ['font','size','weight','line']) assert.equal(a[k],actions[0][k]);
+  }
+  assert.equal(new Set(actions.map(a=>Math.round(a.x))).size,columns);
+ }
+ await checkQuickActions(2);
+ await page.setViewportSize({width:1280,height:900});
+ await checkQuickActions(4);
+ await page.setViewportSize({width:390,height:844});
+
+
  await page.getByRole('button',{name:'☰ Menu',exact:true}).click();
  const menu=page.getByRole('dialog',{name:'Explore Wizard OS'});
  await menu.waitFor({state:'visible'});
