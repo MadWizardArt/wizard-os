@@ -252,7 +252,11 @@ try {
   await page.getByRole("button", {name: "Identity",exact:true}).click();
   await page.getByRole("img",{name:/standalone natal sigil/}).waitFor();
   await page.getByRole("heading",{name:"Seven principles"}).waitFor();
-  assert.equal((await page.request.get(base+"/api/museum/sigil")).status(),200);
+  assert.equal((await fetch(base+"/api/museum/sigil")).status,401);
+  const sigil=await fetch(base+"/api/museum/sigil",withArtist(base,cookie));
+  assert.equal(sigil.status,200);
+  assert.match(sigil.headers.get("cache-control"),/private, no-store/);
+  assert.equal(await page.getByRole("img",{name:/standalone natal sigil/}).evaluate(async img=>{await img.decode();return img.naturalWidth>0;}),true);
   await page.getByRole("button",{name:"Discovery",exact:true}).click();
   await page.getByRole("button",{name:"Curiosities & saved ideas"}).click();
   await page.getByRole("button", {name: "Collect",exact:true}).first().click();
