@@ -28,6 +28,11 @@ function hasIndependentAuthentication(pathname: string) {
   );
 }
 
+const RETIRED_MUSEUM_MUTATIONS = new Set([
+  "/api/museum/intelligence", "/api/museum/proposals", "/api/museum/observe",
+  "/api/museum/counterweight", "/api/museum/mind-state", "/api/museum/memory", "/api/museum/signals",
+]);
+
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (PUBLIC_API_PATHS.has(pathname)) {
@@ -54,6 +59,10 @@ export function middleware(request: NextRequest) {
       { error: "Artist session required." },
       { status: 401, headers: { "Cache-Control": "no-store" } },
     );
+  }
+
+  if (!READ_METHODS.has(request.method) && RETIRED_MUSEUM_MUTATIONS.has(pathname.replace(/\/$/, ""))) {
+    return NextResponse.json({ error: "This legacy Museum workflow is retired. Historical records remain available in the archive." }, { status: 410, headers: { "Cache-Control": "no-store" } });
   }
 
   return NextResponse.next();

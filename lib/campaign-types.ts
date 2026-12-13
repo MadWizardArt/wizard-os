@@ -56,6 +56,7 @@ export type Campaign = {
   targetCents: number;
   bookedCents: number;
   receivedCents: number;
+  inferredReceivedCents?: number;
   notes: string;
   projectId: string | null;
   project: { id: string; title: string } | null;
@@ -72,6 +73,7 @@ export type Goal = {
   id: string;
   targetCents: number;
   receivedCents: number;
+  inferredReceivedCents?: number;
   startDate: string;
   dueDate: string;
   basis: string;
@@ -79,6 +81,7 @@ export type Goal = {
   excludeShipping: boolean;
 };
 export type SalesData = {
+  attention?: {waiting:number;outstanding:number};
   campaigns: Campaign[];
   paintings: Painting[];
   projects: { id: string; title: string; valueCents: number | null; status?: string }[];

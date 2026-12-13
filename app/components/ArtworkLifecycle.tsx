@@ -218,7 +218,9 @@ export default function ArtworkLifecycle({
       })),
   ];
   useEffect(() => {
-    const id = new URLSearchParams(location.search).get("project");
+    const params = new URLSearchParams(location.search);
+    if(params.get("phase")==="sold")setPhase("Sold Archive");
+    const id = params.get("project");
     if (id) {
       const p = paintings.find((p) => p.projectId === id);
       if (p) {
@@ -329,6 +331,9 @@ export default function ArtworkLifecycle({
       ],
     });
   }
+  const soldPaintings=paintings.filter(p=>p.availability==="Sold");
+  const soldSales=soldPaintings.flatMap(p=>(p.sales??[]).filter(s=>s.status==="Active"));
+  const documentedSold=soldPaintings.filter(p=>p.sales?.some(s=>s.status==="Active")).length;
   const visible = paintings.filter(
     (p) =>
       artworkPhase(p.availability) === phase &&
@@ -351,6 +356,7 @@ export default function ArtworkLifecycle({
           </button>
         ))}
       </div>
+      {phase==="Sold Archive"&&<section className="panel"><div className="salesBar"><strong>{soldPaintings.length} paintings sold</strong><span>{money(soldSales.reduce((sum,s)=>sum+s.salePriceCents,0))} documented sale value</span></div>{soldPaintings.length>documentedSold&&<p>{soldPaintings.length-documentedSold} historical entries lack sale terms. No profit or receipt amount is inferred from their list price.</p>}</section>}
       <label>
         Search artwork{" "}
         <input
