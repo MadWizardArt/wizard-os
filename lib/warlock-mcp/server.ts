@@ -1,3 +1,4 @@
+import { readEtsyFinancialPage, readPrintfulFinancialPage } from "../warlock-commerce/financial-readers";
 import { inspectEtsyShippingProfiles, previewEtsyShippingChange, applyEtsyShippingChange } from "../warlock-commerce/etsy-shipping-executor";
 import { shippingPreviewShape, shippingApplyShape, safeShippingError } from "../warlock-commerce/etsy-shipping";
 import { excludePreDraftVariants, excludePreDraftVariantsShape } from "../warlock-commerce/variant-exclusion";
@@ -167,6 +168,21 @@ export function createWarlockCommerceMcpServer() {
     name: "warlock-commerce",
     version: "0.8.0",
   });
+
+  // Financial evidence reads use existing operator authentication, never commerce write mode.
+  const financialPage = { minCreated: z.number().int().min(946684800), maxCreated: z.number().int().min(946684800), offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(100).default(25) };
+  server.registerTool("get_etsy_sales", {
+    title: "Read Etsy Historical Sales", description: "Read one page of historical receipts with financial fields and listing identifiers only. Unix timestamps in seconds. Follow nextOffset; no customer contact or address fields. Does not mutate Etsy.",
+    inputSchema: financialPage, annotations: liveReadAnnotations, _meta: { securitySchemes: WARLOCK_TOOL_SECURITY_SCHEMES },
+  }, async input => { try { return success(await readEtsyFinancialPage("receipts", input)); } catch { return failure("etsy_finance_read_failed", "Check Etsy transactions_r authorization, date range and provider availability."); } });
+  server.registerTool("get_etsy_payment_ledger", {
+    title: "Read Etsy Payment Ledger", description: "Read one page of signed payment-account entries for a Unix timestamp range. Follow nextOffset. Ledger types require verification before classifying fees, advertising and transfers. Never treats absent charges as zero.",
+    inputSchema: financialPage, annotations: liveReadAnnotations, _meta: { securitySchemes: WARLOCK_TOOL_SECURITY_SCHEMES },
+  }, async input => { try { return success(await readEtsyFinancialPage("payment-account/ledger-entries", input)); } catch { return failure("etsy_finance_read_failed", "Check Etsy transactions_r authorization, date range and provider availability."); } });
+  server.registerTool("get_printful_order_costs", {
+    title: "Read Printful Order Costs", description: "Read a page of orders for an explicitly selected Printful store, including external order IDs, status and supplier costs. Follow nextOffset. Not a complete billing ledger; costs for pending, canceled and refunded orders require reconciliation.",
+    inputSchema: { storeId: z.number().int().positive(), offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(100).default(25) }, annotations: liveReadAnnotations, _meta: { securitySchemes: WARLOCK_TOOL_SECURITY_SCHEMES },
+  }, async input => { try { return success(await readPrintfulFinancialPage(input)); } catch { return failure("printful_finance_read_failed", "Check store identity, Printful orders read permission and provider availability."); } });
 
   server.registerTool("preview_etsy_listing_category", {
     title: "Preview Existing Etsy Listing Category Change",
