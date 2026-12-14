@@ -110,3 +110,17 @@ test("unclassified ledger evidence preserves debits, credits and currency withou
  assert.deepEqual(ledger.groups.map(group => [group.currency, group.debitsRaw, group.creditsRaw]),
   [["USD", 500, 100], ["EUR", 600, 0]]);
 });
+
+test("expense credits offset their own fees and subscription preference includes net cost", () => {
+ const entries = [entry("1", "revenue", 10000), entry("2", "etsy_ads", 1500),
+  entry("3", "etsy_ads_credit", 600), entry("4", "offsite_ads", 1200), entry("5", "offsite_ads_credit", 200),
+  entry("6", "etsy_fee", 400), entry("7", "etsy_fee_credit", 100), entry("8", "subscription", 1000),
+  entry("9", "subscription_credit", 100)];
+ const excluded = summarizeFinancialEvidence(entries, []);
+ assert.equal(excluded.observedContributionCents, 7800);
+ assert.equal(excluded.excludedSubscriptionCents, 900);
+ const included = summarizeFinancialEvidence(entries, [], false);
+ assert.equal(included.observedContributionCents, 6900);
+ assert.equal(included.excludedSubscriptionCents, 0);
+ assert.equal(included.verifiedProfitCents, null);
+});

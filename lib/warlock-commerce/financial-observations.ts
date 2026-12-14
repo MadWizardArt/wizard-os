@@ -42,6 +42,9 @@ export function receiptObservations(receipt: FinancialRow, payments: FinancialRo
   const processingFeeCents = payment?.status === "settled" && inFinancialPeriod(payment.updated_timestamp, period)
     ? positiveCents(payment.adjusted_fees)
     : null;
+  const originalProcessingFee = processingFeeCents === null ? null : positiveCents(payment?.amount_fees);
+  const processingFeeCreditCents = originalProcessingFee !== null && processingFeeCents !== null &&
+    originalProcessingFee >= processingFeeCents ? originalProcessingFee - processingFeeCents : null;
   const beforeRefunds = [netMerchandiseBeforeRefundsCents, customerShippingBeforeRefundsCents, giftWrapCents];
   const [merchandise, shipping, giftWrap] = beforeRefunds;
   const netRevenueCents = !unresolvedRefund && merchandise !== null && shipping !== null && giftWrap !== null
@@ -61,6 +64,7 @@ export function receiptObservations(receipt: FinancialRow, payments: FinancialRo
     buyerRefundRecordsInPeriod: refundsInPeriod.length,
     observedBuyerRefundCents: sumObserved(refundsInPeriod.map(refund => positiveCents(refund.amount))),
     processingFeeCents,
+    processingFeeCreditCents,
     netRevenueCents,
   };
 }
@@ -70,7 +74,7 @@ export type ReceiptObservation = ReturnType<typeof receiptObservations>;
 export function summarizeReceipts(receipts: ReceiptObservation[]) {
   const fields = ["grossMerchandiseCents", "discountCents", "netMerchandiseBeforeRefundsCents",
     "customerShippingBeforeRefundsCents", "giftWrapCents", "observedBuyerRefundCents",
-    "processingFeeCents", "netRevenueCents"] as const;
+    "processingFeeCents", "processingFeeCreditCents", "netRevenueCents"] as const;
   return {
     orders: receipts.length,
     currency: "USD",
