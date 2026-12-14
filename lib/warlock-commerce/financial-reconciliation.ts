@@ -1,10 +1,7 @@
 // Exact external-ID candidates only. Identity convention must be confirmed
 // against live shop evidence before any candidate becomes an accounting match.
-type Row = Record<string,unknown>;
-function id(v:unknown):string|null {
-  if(typeof v==="number" && Number.isSafeInteger(v) && v>0) return String(v);
-  return typeof v==="string" && /^[1-9][0-9]{0,18}$/.test(v)?v:null;
-}
+import { financialId as id, type FinancialRow as Row } from "./financial-evidence.ts";
+
 export function reconcileOrderCandidates(receipts:readonly Row[], orders:readonly Row[]) {
   const byReceipt = new Map<string,Row>();
   const byExternal = new Map<string,Row[]>();

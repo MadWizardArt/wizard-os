@@ -33,8 +33,7 @@ export async function getValidEtsySession(cookieValue: string): Promise<EtsyAuth
   });
 
   if (!response.ok) {
-    const text = await response.text();
-    console.error("Etsy token refresh failed", response.status, text);
+    console.error("Etsy token refresh failed", response.status);
     throw new Error("etsy_token_refresh_failed");
   }
 
@@ -72,8 +71,7 @@ export async function getOwnedEtsyShop(accessToken: string) {
   });
 
   if (!response.ok) {
-    const text = await response.text();
-    console.error("Etsy shop lookup failed", response.status, text);
+    console.error("Etsy shop lookup failed", response.status);
     throw new Error("etsy_shop_lookup_failed");
   }
 

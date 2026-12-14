@@ -96,8 +96,12 @@ test("OAuth endpoints are fail-closed and never alter commerce write mode", () =
   assert.match(authorize, /codeChallenge/);
   assert.match(token, /exchangeWarlockAuthorizationCode/);
   assert.match(token, /refreshWarlockOAuthGrant/);
-  assert.equal((server.match(/server\.registerTool\(/g) ?? []).length, 44);
-  assert.equal((server.match(/_meta: \{ securitySchemes: WARLOCK_TOOL_SECURITY_SCHEMES/g) ?? []).length, 44);
+  const registrations = server.split(/server\.registerTool\(\s*"/).slice(1);
+  assert.equal(registrations.length, 52);
+  assert.match(server, /const financeRead = .*securitySchemes: WARLOCK_TOOL_SECURITY_SCHEMES/);
+  for (const registration of registrations) {
+    assert.match(registration, /(?:securitySchemes: WARLOCK_TOOL_SECURITY_SCHEMES|\.\.\.financeRead)/);
+  }
   assert.doesNotMatch(server, /_registeredTools/);
 
   assert.doesNotMatch(authorize, /WARLOCK_COMMERCE_WRITE_MODE/);
