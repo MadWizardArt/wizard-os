@@ -44,7 +44,7 @@ try {
     await route.fulfill({ response, json: {
       ...payload, products: payload.products.filter(product => product.id !== productId),
     } });
-  });
+  }, { times: 1 });
   const catalogLoaded = page.waitForResponse(response => response.url() === `${base}/api/warlock/products`);
   await page.reload();
   await catalogLoaded;
@@ -62,7 +62,6 @@ try {
     [productId],
   );
   assert.deepEqual(saved.rows, [{ productTitle: renamedTitle, listingTitle: title }]);
-  await page.unroute("**/api/warlock/products");
   await page.getByRole("navigation", { name: "Warlock workspace" }).getByRole("button", { name: /Production/ }).click();
   await page.getByRole("heading", { name: "Printful Cost Desk" }).waitFor();
   assert.ok(page.url().includes("tab=production"));
