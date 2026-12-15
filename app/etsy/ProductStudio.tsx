@@ -16,6 +16,7 @@ export default function ProductStudio() {
   const [products, setProducts] = useState<Product[]>([]);
   const [form, setForm] = useState<Form>(blank);
   const [editId, setEditId] = useState("");
+  const [lookupId, setLookupId] = useState("");
   const [selectedId, setSelectedId] = useState("");
   const [variantLabel, setVariantLabel] = useState("");
   const [loading, setLoading] = useState(true);
@@ -48,6 +49,25 @@ export default function ProductStudio() {
     setSelectedId(product.id);
     setForm({ title: product.title, collection: product.collection, description: product.description, artworkReference: product.artworkReference, notes: product.notes, status: product.status, keepInWarlock: product.keepInWarlock });
     setNotice(""); setError("");
+  }
+  async function openById(event: React.FormEvent) {
+    event.preventDefault();
+    const id = lookupId.trim();
+    if (!/^[a-z0-9]{15,40}$/.test(id)) {
+      setError("Enter a valid Warlock product ID.");
+      return;
+    }
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const response = await fetch(`/api/warlock/products/${id}`, { cache: "no-store" });
+      if (response.status === 404) throw new Error("No Warlock product found with that ID.");
+      if (response.status === 401) throw new Error("Unlock your private Artist Gate to open this product.");
+      if (!response.ok) throw new Error("Could not open the Warlock product.");
+      const payload = await response.json();
+      edit(payload.product);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not open the Warlock product.");
+    } finally { setBusy(false); }
   }
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -90,10 +110,16 @@ export default function ProductStudio() {
       <p style={{ color: "#adb7b5", lineHeight: 1.6 }}>The product owns the artwork and collection. Digital files, Printful variants, and future Etsy listing IDs remain separate fulfillment records. No listings or orders are created here.</p>
       {error && <p role="alert" style={{ color: "#ecaeac" }}>{error}</p>}
       {notice && <p role="status" style={{ color: "#abd8c1" }}>{notice}</p>}
+      <form onSubmit={openById} style={{ display: "flex", alignItems: "end", flexWrap: "wrap", gap: 8, marginBottom: 18 }}>
+        <label style={{ flex: "1 1 220px" }}>Warlock product ID
+          <input style={input} value={lookupId} onChange={e => setLookupId(e.target.value)} maxLength={40} required />
+        </label>
+        <button type="submit" style={btn} disabled={busy || !lookupId.trim()}>Open product</button>
+      </form>
       <form onSubmit={save} style={{ display: "grid", gap: 13 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
           <strong>{editId ? "Edit master product" : "Create master product"}</strong>
-          <button type="button" style={{ ...btn, background: "#29343b", color: "#d3dbd6" }} onClick={() => { setEditId(""); setSelectedId(""); setForm(blank); setNotice(""); }}>+ New product</button>
+          <button type="button" disabled={busy} style={{ ...btn, background: "#29343b", color: "#d3dbd6" }} onClick={() => { setEditId(""); setSelectedId(""); setForm(blank); setNotice(""); }}>+ New product</button>
         </div>
         <label>Artwork / product title<input style={input} required maxLength={140} value={form.title} onChange={e => setForm(p => ({ ...p, title: e.target.value }))} placeholder="Volans Aethereus — The Owl" /></label>
         <label>Collection<input style={input} maxLength={100} value={form.collection} onChange={e => setForm(p => ({ ...p, collection: e.target.value }))} placeholder="Cabinet of Curiosities" /></label>
@@ -111,7 +137,7 @@ export default function ProductStudio() {
       {!loading && !error && !products.length && <p style={{ color: "#adb7b5" }}>No Spellmark master products yet. Create the owl above to begin.</p>}
       <div style={{ display: "grid", gap: 10 }}>
         {products.map(p => <article key={p.id} style={{ padding: 14, border: p.id === selectedId ? "1px solid #b79a65" : "1px solid #34434c", borderRadius: 10, background: "#0e161d" }}>
-          <button onClick={() => edit(p)} style={{ display: "block", width: "100%", textAlign: "left", border: 0, background: "transparent", color: "#ede5d5", cursor: "pointer", padding: 0 }}>
+          <button type="button" disabled={busy} onClick={() => edit(p)} style={{ display: "block", width: "100%", textAlign: "left", border: 0, background: "transparent", color: "#ede5d5", cursor: "pointer", padding: 0 }}>
             <span style={{ fontSize: 11, letterSpacing: 1.4, color: "#cbb487" }}>{p.collection || "Unassigned"} · {p.status}</span>
             <h3 style={{ margin: "7px 0", fontFamily: "Georgia, serif", fontSize: 22 }}>{p.title}</h3>
             <small style={{ color: "#adb7b5" }}>Edit product and formats →</small>

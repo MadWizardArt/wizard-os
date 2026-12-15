@@ -13,6 +13,16 @@ function validId(id: string) {
   return /^[a-z0-9]{15,40}$/.test(id);
 }
 
+export async function GET(request: NextRequest, context: Context) {
+  if (!verifyArtistSession(request)) return NextResponse.json({ error: "artist_session_required" }, { status: 401, headers });
+  const { id } = await context.params;
+  if (!validId(id)) return NextResponse.json({ error: "invalid_id" }, { status: 400, headers });
+
+  const product = await prisma.spellmarkProduct.findUnique({ where: { id } });
+  if (!product) return NextResponse.json({ error: "product_not_found" }, { status: 404, headers });
+  return NextResponse.json({ product }, { headers });
+}
+
 export async function PATCH(request: NextRequest, context: Context) {
   if (!verifyArtistSession(request)) return NextResponse.json({ error: "artist_session_required" }, { status: 401, headers });
   if (!sameOrigin(request)) return NextResponse.json({ error: "cross_origin_request" }, { status: 403, headers });
