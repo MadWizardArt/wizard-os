@@ -136,7 +136,21 @@ let tokens;
   assert.equal(listed.status, 200, "initialized OAuth session should list tools");
   const listPayload = await rpcPayload(listed);
   const tools = listPayload.result?.tools;
-  assert.equal(tools?.length, 44, "all forty-four Warlock tools should be returned");
+  assert.equal(tools?.length, 52, "all Warlock tools should be returned");
+  for (const name of ["inspect_financial_access", "get_etsy_sales", "get_etsy_payment_ledger", "get_printful_order_costs",
+    "reconcile_commerce_orders", "audit_commerce_profit", "get_product_profitability", "get_financial_anomalies"]) {
+    const tool = tools.find(tool => tool.name === name);
+    assert.equal(tool?.annotations.readOnlyHint, true, name);
+    assert.equal(tool.annotations.destructiveHint, false, name);
+  }
+  const financeAudit = await callMcp({ jsonrpc: "2.0", id: 71, method: "tools/call", params: {
+    name: "audit_commerce_profit", arguments: { startDate: "2025-10-29", endDate: "2025-12-14" },
+  } }, sessionId);
+  const financeResult = (await rpcPayload(financeAudit)).result;
+  assert.equal(financeResult.structuredContent.status, "PROVISIONAL");
+  assert.equal(financeResult.structuredContent.shopPeriod.operatingContributionCents, null);
+  assert.ok(financeResult.structuredContent.gaps.includes("etsy_receipts_incomplete"));
+  assert.doesNotMatch(financeResult.content[0].text, /warlock_commerce_writes_disabled/);
   assert.ok(tools.some((tool) => tool.name === "intake_product"), "intake_product must be advertised in tools/list");
   assert.ok(tools.some((tool) => tool.name === "exclude_pre_draft_variants"), "exclude_pre_draft_variants must be advertised in tools/list");
   for (const name of ["inspect_etsy_shipping_profiles", "preview_etsy_shipping_change", "apply_etsy_shipping_change", "preview_etsy_listing_category", "apply_etsy_listing_category", "preview_etsy_listing_title", "apply_etsy_listing_title", "preview_etsy_draft_import", "apply_etsy_draft_import", "preview_etsy_listing_link", "apply_etsy_listing_link", "preview_garment_migration", "apply_garment_migration", "inspect_garment_migration", "enable_migrated_garment", "inspect_etsy_listing_images", "update_etsy_listing_image", "execute_etsy_draft_only", "get_product_bookkeeping", "record_product_note", "reconcile_etsy_listing", "inspect_etsy_variant_prices", "update_etsy_variant_prices", "update_product_prices", "reconcile_printful_product", "check_printful_import", "search_printful_catalog", "resolve_printful_catalog", "configure_printful_variant"]) assert.ok(tools.some(tool => tool.name === name), name);
@@ -205,5 +219,5 @@ let tokens;
     }),
   });
   assert.equal(replay.status, 400, "authorization codes must be single-use");
-  console.log("Warlock OAuth consent, code exchange, authenticated MCP initialize, and all forty-four tools/list descriptors including intake_product passed.");
+  console.log("Warlock OAuth consent, code exchange, authenticated MCP initialize, and all fifty-two tools/list descriptors passed.");
 

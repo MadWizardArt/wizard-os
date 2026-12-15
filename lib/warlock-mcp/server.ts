@@ -1,3 +1,5 @@
+import { readEtsyFinancialPage, readPrintfulFinancialPage, safeFinancialError } from "../warlock-commerce/financial-readers";
+import { inspectFinancialAccess, reconcileCommerceOrders, auditCommerceProfit, getProductProfitability, getFinancialAnomalies } from "../warlock-commerce/financial-audit";
 import { inspectEtsyShippingProfiles, previewEtsyShippingChange, applyEtsyShippingChange } from "../warlock-commerce/etsy-shipping-executor";
 import { shippingPreviewShape, shippingApplyShape, safeShippingError } from "../warlock-commerce/etsy-shipping";
 import { excludePreDraftVariants, excludePreDraftVariantsShape } from "../warlock-commerce/variant-exclusion";
@@ -167,6 +169,61 @@ export function createWarlockCommerceMcpServer() {
     name: "warlock-commerce",
     version: "0.8.0",
   });
+
+  // Financial evidence reads use existing operator authentication, never commerce write mode.
+  const financialPage = { minCreated: z.number().int().min(946684800), maxCreated: z.number().int().min(946684800), offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(100).default(25) };
+  server.registerTool("get_etsy_sales", {
+    title: "Read Etsy Historical Sales", description: "Read one page of historical receipts with financial fields and listing identifiers only. Unix timestamps in seconds. Follow nextOffset; no customer contact or address fields. Does not mutate Etsy.",
+    inputSchema: financialPage, annotations: liveReadAnnotations, _meta: { securitySchemes: WARLOCK_TOOL_SECURITY_SCHEMES },
+  }, async input => { try { return success(await readEtsyFinancialPage("receipts", input)); } catch (error) { return failure(safeFinancialError(error), "Etsy financial read failed. Check transactions_r authorization, date range and provider availability."); } });
+  server.registerTool("get_etsy_payment_ledger", {
+    title: "Read Etsy Payment Ledger", description: "Read one page of signed payment-account entries for a Unix timestamp range. Follow nextOffset. Ledger types require verification before classifying fees, advertising and transfers. Never treats absent charges as zero.",
+    inputSchema: financialPage, annotations: liveReadAnnotations, _meta: { securitySchemes: WARLOCK_TOOL_SECURITY_SCHEMES },
+  }, async input => { try { return success(await readEtsyFinancialPage("payment-account/ledger-entries", input)); } catch (error) { return failure(safeFinancialError(error), "Etsy financial read failed. Check transactions_r authorization, date range and provider availability."); } });
+  server.registerTool("get_printful_order_costs", {
+    title: "Read Printful Order Costs", description: "Read a page of orders for an explicitly selected Printful store, including external order IDs, status and supplier costs. Follow nextOffset. Not a complete billing ledger; costs for pending, canceled and refunded orders require reconciliation.",
+    inputSchema: { storeId: z.number().int().positive().optional(), offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(100).default(25) }, annotations: liveReadAnnotations, _meta: { securitySchemes: WARLOCK_TOOL_SECURITY_SCHEMES },
+  }, async input => { try { return success(await readPrintfulFinancialPage(input)); } catch (error) { return failure(safeFinancialError(error), "Printful financial read failed. Check the Etsy store, orders read permission and provider availability."); } });
+
+  const dateRangeShape = {
+    startDate: z.iso.date(),
+    endDate: z.iso.date(),
+    storeId: z.number().int().positive().optional(),
+  };
+  const auditShape = { ...dateRangeShape, excludeSubscriptions: z.boolean().default(true) };
+  const financeRead = { annotations: liveReadAnnotations, _meta: { securitySchemes: WARLOCK_TOOL_SECURITY_SCHEMES } };
+  const financeId = z.string().regex(/^[1-9][0-9]{0,18}$/);
+  const financeFailure = (error: unknown) => failure(safeFinancialError(error), "Warlock could not complete the financial read.");
+  server.registerTool("inspect_financial_access", {
+    ...financeRead,
+    title: "Inspect Financial API Access",
+    description: "Probe authenticated Etsy receipts, ledger and payment reads and Printful orders, details and reports. Accepts inclusive New York reporting dates and optional Etsy receipt and Printful store IDs. Returns access and coverage signals without buyer information.",
+    inputSchema: { ...dateRangeShape, receiptId: financeId.optional() },
+  }, async input => { try { return success(await inspectFinancialAccess(input)); } catch (error) { return financeFailure(error); } });
+  server.registerTool("reconcile_commerce_orders", {
+    ...financeRead,
+    title: "Reconcile Commerce Orders",
+    description: "Compare Etsy receipts with Printful orders using exact identifier candidates. Reports gaps, ambiguous matches and pagination status. Candidates require verification against live provider evidence.",
+    inputSchema: dateRangeShape,
+  }, async input => { try { return success(await reconcileCommerceOrders(input)); } catch (error) { return financeFailure(error); } });
+  server.registerTool("audit_commerce_profit", {
+    ...financeRead,
+    title: "Audit Commerce Profit",
+    description: "Retrieve and reconcile read-only financial evidence for inclusive America/New_York reporting dates. Excludes subscriptions by default. Distinguishes order-cohort observations from period ledger evidence and reports unresolved costs and unverified profit explicitly.",
+    inputSchema: auditShape,
+  }, async input => { try { return success(await auditCommerceProfit(input)); } catch (error) { return financeFailure(error); } });
+  server.registerTool("get_product_profitability", {
+    ...financeRead,
+    title: "Inspect Product Profitability",
+    description: "Aggregate available contribution evidence for single-listing Etsy receipts, optionally filtered by listing ID. Prices and costs without verified attribution remain provisional.",
+    inputSchema: { ...auditShape, listingId: financeId.optional() },
+  }, async input => { try { return success(await getProductProfitability(input)); } catch (error) { return financeFailure(error); } });
+  server.registerTool("get_financial_anomalies", {
+    ...financeRead,
+    title: "Inspect Financial Anomalies",
+    description: "Report source gaps, unmatched orders, candidate shipping shortfalls and unclassified Etsy ledger types.",
+    inputSchema: auditShape,
+  }, async input => { try { return success(await getFinancialAnomalies(input)); } catch (error) { return financeFailure(error); } });
 
   server.registerTool("preview_etsy_listing_category", {
     title: "Preview Existing Etsy Listing Category Change",
