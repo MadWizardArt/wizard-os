@@ -43,3 +43,21 @@ test("Council output rejects hallucinated or duplicate roster and validates sing
  assert.throws(()=>parseCouncilOutput(JSON.stringify({...valid,perspectives:[...valid.perspectives,...valid.perspectives]}),input));
  assert.throws(()=>parseCouncilOutput("not JSON",input));
 });
+
+import { CREATIVE_SOVEREIGNTY, creativeSovereigntyPrompt } from "../lib/creative-sovereignty.ts";
+test("Creative Sovereignty is shared by Identity, the active Council, copied prompts and archive intelligence",()=>{
+ const input={question:"Should I automate my creative practice?",mode:"Philosophical symposium",museIds:[]};
+ const doctrine=creativeSovereigntyPrompt();
+ for(const structured of [true,false]) assert.ok(councilPrompt(input,structured).includes(doctrine));
+ for(const {name,meaning} of CREATIVE_SOVEREIGNTY.principles) {
+   assert.ok(doctrine.includes(name));
+   assert.ok(doctrine.includes(meaning));
+ }
+ assert.match(doctrine,/manual or hybrid path/);
+ assert.match(doctrine,/consent, compensation, provenance/);
+ assert.match(doctrine,/no new authority is granted/);
+ assert.match(read("../app/museum/Identity.tsx"),/CREATIVE_SOVEREIGNTY\.principles\.map/);
+ assert.match(read("../app/museum/Salon.tsx"),/councilPrompt\(input,false\)/);
+ assert.match(read("../app/api/museum/council/route.ts"),/content: councilPrompt\(input\)/);
+ assert.match(read("../lib/museum-intelligence.ts"),/const system = .*creativeSovereigntyPrompt\(\)/);
+});
