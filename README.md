@@ -10,6 +10,7 @@ The goal is simple: reduce dependence on active labor by making revenue, recurri
 - **One source of truth** — business and creative operations live in one system.
 - **Action over dashboards** — every screen should help decide what to do next.
 - **Human judgment, automated administration** — Brandon owns taste, relationships, creation, and capital allocation; software handles repetitive work.
+- **Creative sovereignty** — liberate the Artist for creation, not from it. Preserve the intrinsic value of making, chosen effort, and human agency; welcome critical discussion of AI and use efficiency to give time back to life. The Museum Identity exhibit and Council prompts share this doctrine.
 - **Private by default** — this begins as a personal operating system, not a public SaaS product.
 
 ## Active modules

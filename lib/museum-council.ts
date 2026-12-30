@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MUSE_DIRECTORY } from "./museum-directory.ts";
+import { creativeSovereigntyPrompt } from "./creative-sovereignty.ts";
 
 export const councilModes = ["Creative exploration", "Strategic deliberation", "Philosophical symposium", "Casual conversation"] as const;
 const museIds = MUSE_DIRECTORY.map(m => m.id);
@@ -19,6 +20,7 @@ export function councilPrompt(input: CouncilInput, structured = true) {
   const roster = MUSE_DIRECTORY.filter(m => !input.museIds.length || input.museIds.includes(m.id));
   return [
     "Roleplay the Nine Muses of Wizard OS as distinct creative perspectives, not autonomous agents. Do not claim access to records, memories, tools or actions. Be concise and honest about unknowns.",
+    creativeSovereigntyPrompt(),
     input.museIds.length ? "Use exactly the selected Muses." : "Select two to four relevant Muses from the roster.",
     "Offer distinct opinions, including constructive disagreement where useful. End with a short synthesis.",
     structured ? "Return JSON only: { \"perspectives\": [{\"museId\": \"id\", \"text\": \"opinion\"}], \"synthesis\": \"summary\" }. Use the listed IDs." : "Use the Muse names as headings and write conversationally.",
