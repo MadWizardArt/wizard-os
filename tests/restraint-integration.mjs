@@ -23,9 +23,18 @@ assert.deepEqual(summary.goal,full.goal);
 for(const c of summary.campaigns)assert.equal(c.bookedCents,full.campaigns.find(x=>x.id===c.id).bookedCents);
 assert.equal(Object.hasOwn(summary,"paintings"),false);
 const month="2027-01";
+// Other integration suites share the database and may create receipts in this
+// month. Measure the fixture's contribution rather than assuming an empty ledger.
+const priorMetrics=await get("/api/metrics/income?month="+month);
+const priorDecember=await get("/api/metrics/income?month=2026-12");
 await post("/api/transactions",{type:"INCOME",amount:100,source:"Restraint cash test",occurredAt:"2026-12-31",receivedAt:"2027-01-01",incomeClass:"ACTIVE",isNonArt:false},201);
 await post("/api/transactions",{type:"EXPENSE",amount:20,source:"Restraint expense test",occurredAt:"2027-01-02"},201);
-const metrics=await get("/api/metrics/income?month="+month);assert.equal(metrics.totalCents,10000);assert.equal(metrics.expensesCents,2000);assert.equal(metrics.netCashCents,8000);
+const metrics=await get("/api/metrics/income?month="+month);
+assert.equal(metrics.totalCents-priorMetrics.totalCents,10000);
+assert.equal(metrics.expensesCents-priorMetrics.expensesCents,2000);
+assert.equal(metrics.netCashCents-priorMetrics.netCashCents,8000);
+const december=await get("/api/metrics/income?month=2026-12");
+assert.equal(december.totalCents,priorDecember.totalCents,"A December booking received in January is not December cash");
 const ledger=await get("/api/transactions?month="+month);assert.ok(ledger.some(t=>t.source==="Restraint cash test"));
 const browser=await chromium.launch({headless:true});
 try{
