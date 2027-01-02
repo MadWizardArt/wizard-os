@@ -4,24 +4,22 @@ import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
-test("Museum keeps the hall and opens a compact profile instead of individual rooms",()=>{
-  const museum=read("../app/museum/page.tsx");
-  const profile=read("../app/museum/MuseProfile.tsx");
-  assert.match(museum,/<CouncilChamber onEnter=\{setProfile\}/);
-  assert.match(museum,/<MuseProfile /);
-  assert.match(profile,/showModal\(\)/);
-  assert.match(profile,/Historical archive/);
-  assert.doesNotMatch(profile,/fetch\(|MUSE_AGENT_CHARTERS/);
-  assert.doesNotMatch(museum,/Nearby operational context|copyCouncilPacket|<MuseRoom/);
+test("The Empyrean replaces the hall while preserving the original composition and archive", () => {
+  const redirect=read("../app/museum/page.tsx");
+  const empyrean=read("../app/empyrean/Empyrean.tsx");
+  assert.match(redirect,/redirect\("\/empyrean"\)/);
+  assert.match(empyrean,/council-centerpiece-clean\.png/);
+  assert.match(empyrean,/AllegoryPortrait/);
+  assert.match(empyrean,/Museum archive/);
+  assert.doesNotMatch(empyrean,/<Discovery|<MuseRoom|Nearby operational context/);
 });
 
-test("Council has a direct lightweight session and a ChatGPT fallback", () => {
-  const museum = read("../app/museum/page.tsx");
+test("Council remains a bounded legacy consultation, separate from the Empyrean", () => {
+  const council = read("../app/museum/council/page.tsx");
   const salon = read("../app/museum/Salon.tsx");
   const route = read("../app/api/museum/council/route.ts");
-  assert.match(museum, /<Salon /);
-  assert.match(museum, /Historical archive/);
-  assert.doesNotMatch(museum, /Continue to Intelligence/);
+  assert.match(council, /<Salon\/>/);
+  assert.match(read("../app/museum/archive/page.tsx"), /\/museum\/council/);
   assert.match(salon, /Copy prompt for ChatGPT/);
   assert.match(route, /verifyArtistSession/);
   assert.match(route, /readIntelligenceFuelUsage/);

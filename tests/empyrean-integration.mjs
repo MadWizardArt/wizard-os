@@ -1,0 +1,57 @@
+import assert from "node:assert/strict";
+import {createArtistSession,withArtist} from "./artist-session.mjs";
+const base=process.env.WIZARD_TEST_BASE_URL||"http://127.0.0.1:3000";
+const api=base+"/api/empyrean";
+const cookie=await createArtistSession(base);
+const auth=(init={})=>withArtist(base,cookie,init);
+const request=async(path="",init={})=>{
+ const response=await fetch(api+path,auth(init));
+ return {status:response.status,data:await response.json(),headers:response.headers};
+};
+const write=(data,method="POST",origin)=>({method,headers:{"content-type":"application/json",...(origin?{origin}:{})},body:JSON.stringify(data)});
+assert.equal((await fetch(api)).status,401);
+assert.equal((await fetch(api,write({}))).status,401);
+assert.equal((await request("",write({},"POST","https://untrusted.example"))).status,403);
+assert.equal((await request("",write({title:"Invalid",content:"No source"}))).status,400);
+const token=crypto.randomUUID();
+const title="CI Color "+token,related="CI Light "+token;
+const batch={entries:[
+ {title,content:"Color is the perception of reflected light.",kind:"study",tags:["Art","color theory"],museIds:["aurelia"],sources:[{label:"CI discussion "+token,date:"2027-01-02",url:"https://example.com/reference"}],related:[{title:related,reason:"A shared optical subject."}]},
+ {title:related,content:"Light is an artistic subject.",kind:"concept",tags:["art"],sources:[{label:"CI reference "+token}]},
+]};
+const imported=await request("",write(batch));
+assert.equal(imported.status,201,JSON.stringify(imported.data));
+assert.equal(imported.data.records.length,2);
+assert.ok(imported.data.records.every(record=>record.created));
+assert.equal(imported.data.warnings.length,0);
+const [first,second]=imported.data.records;
+const duplicate=await request("",write(batch));
+assert.equal(duplicate.status,201);
+assert.ok(duplicate.data.records.every(record=>!record.created));
+const detail=await request("?entryId="+first.id);
+assert.equal(detail.status,200);
+assert.equal(detail.data.entry.sources.length,1);
+assert.equal(detail.data.entry.sources[0].occurredAt.slice(0,10),"2027-01-02");
+assert.deepEqual(detail.data.entry.tags,["art","color theory"]);
+assert.equal(detail.data.related[0].entry.id,second.id);
+assert.equal(detail.data.related[0].reason,"A shared optical subject.");
+const page=await request("?q="+encodeURIComponent(token)+"&muse=aurelia");
+assert.equal(page.status,200);
+assert.equal(page.data.total,1);
+assert.equal(page.data.entries[0].id,first.id);
+const atlasPage=await request("?limit=9&q="+encodeURIComponent(token));
+assert.equal(atlasPage.data.pageSize,9);
+assert.equal(atlasPage.data.total,2);
+assert.match(page.headers.get("cache-control"),/private, no-store/);
+assert.equal((await request("",write({id:first.id,action:"archive"},"PATCH"))).status,200);
+assert.equal((await request("?q="+encodeURIComponent(token)+"&muse=aurelia")).data.total,0);
+assert.equal((await request("?q="+encodeURIComponent(token)+"&archived=1")).data.total,1);
+assert.equal((await request("?entryId="+second.id)).data.related.length,0);
+assert.equal((await request("",write({id:first.id,action:"restore"},"PATCH"))).status,200);
+assert.equal((await request("?entryId="+second.id)).data.related.length,1);
+const revised=await request("",write({...batch.entries[0],content:"A revised interpretation.",related:[{entryId:first.id,reason:"Revision of the earlier entry"}]}));
+assert.equal(revised.status,201);
+assert.equal(revised.data.records[0].created,true);
+assert.equal((await request("?entryId="+revised.data.records[0].id)).data.related[0].entry.id,first.id);
+assert.equal((await request("?entryId="+first.id)).data.entry.content,batch.entries[0].content);
+console.log("Empyrean: authenticated import, source provenance, deduplication, durable connections, search, archive/restore and revision passed.");

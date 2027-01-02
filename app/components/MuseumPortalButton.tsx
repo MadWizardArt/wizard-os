@@ -5,14 +5,14 @@ import { usePathname } from "next/navigation";
 export default function MuseumPortalButton() {
   const pathname = usePathname();
 
-  if (pathname?.startsWith("/museum")) return null;
+  if (pathname?.startsWith("/museum") || pathname?.startsWith("/empyrean")) return null;
 
   return (
     <>
       <a
-        href="/museum"
-        aria-label="Enter The Museum"
-        title="The Museum"
+        href="/empyrean"
+        aria-label="Enter The Empyrean"
+        title="The Empyrean"
         className="museumPortalButton"
       >
         <span aria-hidden="true">✦</span>

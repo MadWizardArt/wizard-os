@@ -587,3 +587,48 @@ model SpellmarkDraftImportPreview {
   resultJson String?
   @@index([expiresAt])
 }
+
+// Private, non-operational knowledge. Deliberately independent of Project and the legacy Museum.
+model EmpyreanEntry {
+  id          String   @id @default(cuid())
+  title       String
+  titleKey    String
+  content     String
+  kind        String
+  tags        String[] @default([])
+  museIds     String[] @default([])
+  fingerprint String   @unique
+  archivedAt  DateTime?
+  createdAt   DateTime @default(now())
+  sources     EmpyreanSource[]
+  outgoing    EmpyreanRelation[] @relation("EmpyreanFrom")
+  incoming    EmpyreanRelation[] @relation("EmpyreanTo")
+
+  @@index([titleKey])
+  @@index([archivedAt, createdAt])
+}
+
+model EmpyreanSource {
+  id          String   @id @default(cuid())
+  entryId     String
+  label       String
+  url         String?
+  occurredAt  DateTime?
+  fingerprint String
+  entry       EmpyreanEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+
+  @@unique([entryId, fingerprint])
+  @@index([entryId])
+}
+
+model EmpyreanRelation {
+  id        String   @id @default(cuid())
+  fromId    String
+  toId      String
+  reason    String
+  from      EmpyreanEntry @relation("EmpyreanFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  to        EmpyreanEntry @relation("EmpyreanTo", fields: [toId], references: [id], onDelete: Cascade)
+
+  @@unique([fromId, toId])
+  @@index([toId])
+}
