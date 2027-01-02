@@ -12,7 +12,7 @@ try {
   const date=document.querySelector('.topbar:has(.dashboardActions) .eyebrow');
   const warlock=document.querySelector('.dashboardActions .warlockMobile');
   const order=[...document.querySelectorAll('.dashboardActions button')].find(el=>el.textContent?.includes('+ New Project'));
-  const museum=document.querySelector('a[aria-label="Enter The Museum"]');
+  const museum=document.querySelector('a[aria-label="Enter The Empyrean"]');
   return date instanceof HTMLElement && date.clientWidth>0 && warlock instanceof HTMLElement && order instanceof HTMLElement && museum instanceof HTMLElement;
  });
  const mobileLayout=await page.evaluate(()=>{
@@ -20,7 +20,7 @@ try {
   const title=document.querySelector('.topbar:has(.dashboardActions) h2');
   const warlock=document.querySelector('.dashboardActions .warlockMobile');
   const order=[...document.querySelectorAll('.dashboardActions button')].find(el=>el.textContent?.includes('+ New Project'));
-  const museum=document.querySelector('a[aria-label="Enter The Museum"]');
+  const museum=document.querySelector('a[aria-label="Enter The Empyrean"]');
   if(!(date instanceof HTMLElement) || !(title instanceof HTMLElement) || !(warlock instanceof HTMLElement) || !(order instanceof HTMLElement) || !(museum instanceof HTMLElement)) throw new Error('Mobile header elements missing');
   const dateStyle=getComputedStyle(date);
   const titleStyle=getComputedStyle(title);
@@ -74,7 +74,7 @@ try {
  const labels=(await menu.getByRole('link').allTextContents()).map(label=>label.replace('›','').trim());
  assert.equal(labels.length,9);
  assert.equal(labels.includes('Queue'),false);
- assert.equal(labels.includes('The Museum'),false);
+ assert.equal(labels.includes('The Empyrean'),false);
  assert.ok(labels.indexOf('Campaigns') < labels.indexOf('Money'));
  assert.ok(labels.indexOf('Projects') < labels.indexOf('Money'));
  await menu.getByRole('link',{name:'Projects',exact:true}).click();
@@ -96,5 +96,5 @@ try {
  }
  await page.setViewportSize({width:1280,height:900});
  assert.equal(await page.getByRole('button',{name:'☰ Menu',exact:true}).isVisible(),false);
- console.log('Mobile UI: Crucible header, compact Warlock sigil, private Museum sigil, simplified navigation, project route, ordering, active state, Escape and desktop visibility passed.');
+ console.log('Mobile UI: Crucible header, compact Warlock sigil, private Empyrean sigil, simplified navigation, project route, ordering, active state, Escape and desktop visibility passed.');
 } finally { await browser.close(); }

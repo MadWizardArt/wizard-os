@@ -38,8 +38,9 @@ test("distillation retains historical records while retiring scorecards and dupl
  assert.match(home,/CashSummary compact/);
  assert.match(home,/Previous workflow stages/);
  const museum=read("../app/museum/page.tsx");
- assert.match(museum,/<Identity\/>/);
- assert.match(museum,/<Discovery /);
+ assert.match(read("../app/museum/identity/page.tsx"),/<Identity\/>/);
+ assert.match(museum,/redirect\("\/empyrean"\)/);
+ assert.doesNotMatch(read("../app/empyrean/Empyrean.tsx"),/<Discovery/);
  assert.doesNotMatch(read("../app/museum/Cabinet.tsx"),/Daily Arcana/);
  assert.match(read("../app/museum/Identity.tsx"),/\/api\/museum\/sigil/);
  assert.doesNotMatch(read("../app/museum/Identity.tsx"),/Natal_Seal/);
