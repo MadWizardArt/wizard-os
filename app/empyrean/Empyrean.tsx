@@ -11,7 +11,7 @@ import styles from "./empyrean.module.css";
 type View = "atlas" | "encyclopedia";
 const POSITIONS: Record<MuseId,readonly [number,number]> = {
   novy:[16,13], aurelia:[84,13], thalia:[5.9,36], lyra:[94.1,36],
-  tessa:[8,66],cleo:[92,66],seraphine:[22,87],melina:[78,87],callista:[50,92],
+  tessa:[8,66],cleo:[92,66],seraphine:[22,87],melina:[78,87],callista:[50,87],
 };
 const ROSTER: MuseId[] = ["novy","aurelia","thalia","lyra","tessa","cleo","seraphine","melina","callista"];
 const EXAMPLE = JSON.stringify({entries:[{
@@ -85,7 +85,7 @@ function Atlas({entries,edges,detail,selected,onSelect,onMuse,muse,onImport,hasS
   const activeEdge=chart.links.find(link=>[link.fromId,link.toId].sort().join(":")===edgeKey);
   const from=chart.nodes.find(n=>n.id===activeEdge?.fromId);
   const to=chart.nodes.find(n=>n.id===activeEdge?.toId);
-  return <section className={styles.atlas} aria-label="Celestial knowledge atlas">
+  return <div className={styles.atlasShell}><section className={styles.atlas} aria-label="Celestial knowledge atlas">
     <div className={styles.orbits} aria-hidden="true"/>
     <div className={styles.centerpiece} aria-hidden="true"><Image src="/museum/council-centerpiece-clean.png" alt="" width={938} height={1677} priority sizes="(max-width: 720px) 280px, 520px"/></div>
     <div className={styles.muses} aria-label="Filter by Muse">
@@ -96,14 +96,15 @@ function Atlas({entries,edges,detail,selected,onSelect,onMuse,muse,onImport,hasS
         {chart.links.map(link=>{const a=chart.nodes.find(n=>n.id===link.fromId)!,b=chart.nodes.find(n=>n.id===link.toId)!;return <line key={`${link.fromId}:${link.toId}`} x1={a.x*10} y1={a.y*6} x2={b.x*10} y2={b.y*6} className={link.inferred?styles.inferred:styles.edge}/>;})}
       </svg>
       {chart.nodes.map(node=><button key={node.id} type="button" className={styles.star} style={{left:`${node.x}%`,top:`${node.y}%`}} aria-pressed={selected===node.id} onClick={()=>{setEdgeKey("");onSelect(node.id);}}><span aria-hidden="true">✦</span><span>{node.title}</span></button>)}
+    </div>:<div className={styles.empty}>
+      {loading?<p role="status">Reading the atlas…</p>:error?<p role="alert">{error}</p>:hasSearch?<p>No matching stars.</p>:<><h2>The atlas awaits.</h2><p>Give a conversation or idea a place here.</p><button className={styles.primary} onClick={onImport}>Import knowledge</button></>}
+    </div>}
+  </section>
       {chart.links.length>0&&<div className={styles.connectionControl}>
         <label><span className={styles.srOnly}>Inspect a connection</span><select value={activeEdge?edgeKey:""} onChange={event=>setEdgeKey(event.target.value)}><option value="">Inspect a connection</option>{chart.links.map(link=>{const a=chart.nodes.find(n=>n.id===link.fromId)!,b=chart.nodes.find(n=>n.id===link.toId)!;const key=[link.fromId,link.toId].sort().join(":");return <option value={key} key={key}>{a.title} ↔ {b.title}</option>;})}</select></label>
         {activeEdge&&<p><strong>{from?.title} ↔ {to?.title}</strong><br/>{activeEdge.inferred?"Inferred · ":""}{activeEdge.reason}</p>}
       </div>}
-    </div>:<div className={styles.empty}>
-      {loading?<p role="status">Reading the atlas…</p>:error?<p role="alert">{error}</p>:hasSearch?<p>No matching stars.</p>:<><h2>The atlas awaits.</h2><p>Give a conversation or idea a place here.</p><button className={styles.primary} onClick={onImport}>Import knowledge</button></>}
-    </div>}
-  </section>;
+  </div>;
 }
 
 function Encyclopedia({entries,selected,onSelect,loading,error}:{entries:KnowledgeEntry[];selected:string|null;onSelect:(id:string)=>void;loading:boolean;error:string}) {
